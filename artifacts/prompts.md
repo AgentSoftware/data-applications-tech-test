@@ -29,3 +29,21 @@ Key prompts given to Claude Code, and where I stepped in to correct, reject or r
 - The branch `feat/psc-pipeline`.
 - The Python skeleton: a CLI with env-var fallbacks that match the chart's config, and smoke tests.
 - `CLAUDE.md`, with rules: never touch `data/`, never write `NOTES.md`, commit the review before changing the chart, run the tests before claiming done.
+
+## Data profile and spec (KAN-9)
+
+**Prompt:** asked Claude Code to start KAN-9.
+
+**What it did:**
+- Profiled the data with throwaway checks first, then wrote `scripts/profile_snapshot.py` so the numbers can be reproduced (`data-profile.json`).
+- Put four domain decisions to me as options, each with a recommendation.
+
+**Where I stepped in:**
+- **What counts as a person.** I didn't accept the recommendation straight away: I asked what TASK.md and README.md actually say. The answer is nothing specific; the brief leaves it to the candidate ("what counts as a person… make a sensible call and say why"). The background ("the people behind a company") points to natural people. I then chose: natural people plus redacted super-secure persons, with legal persons and corporate beneficial owners shown as non-person controllers.
+- **The other three decisions:** I chose to show chains that can't be followed in the response, to visit each company once with no depth cap, and to show each person once at the lowest level.
+
+**AI errors caught along the way:**
+- An ad-hoc check claimed 4,235 people appear at more than one company. The reproducible script showed **409**: the first check had grouped them incorrectly. Claude flagged the correction itself, but it's a reminder not to trust one-off numbers.
+- Claude's first UK-jurisdiction check treated `Gbr`/`Gb-Eng` as foreign. Fixing it surfaced a real risk: **30 US registration numbers equal unrelated UK company numbers**, so matching on the number alone would follow chains to the wrong companies.
+- Two "about" figures in the write-up (about 490 and about 400) were checked against the JSON and corrected to 485 and 341.
+- **Duplicates.** I questioned whether the 476 "duplicate_identical" records were people who should be unique, and what keys could tell them apart. They turned out to be the same registration record repeated: identical `links.self`, `etag` and content. Following the question up surfaced a gap Claude had missed: **44 people registered twice at the same company with different control natures**. The spec would have silently kept one record of each pair. I approved merging them with the union of their control natures, and the label was renamed to `repeated_identical_record` so nobody else reads it as duplicate people.
