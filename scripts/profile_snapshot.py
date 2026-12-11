@@ -168,7 +168,7 @@ def main(path: str) -> dict:
             resolution["followable" if where == "uk" else "followable_on_number_only"] += 1
             edges[child].add(parent)
         elif parent in companies:
-            resolution["foreign_number_collides_with_uk_company"] += 1
+            resolution["foreign_number_collision"] += 1
             foreign_matches.append(
                 {
                     "company": child,

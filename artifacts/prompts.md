@@ -47,3 +47,23 @@ Key prompts given to Claude Code, and where I stepped in to correct, reject or r
 - Claude's first UK-jurisdiction check treated `Gbr`/`Gb-Eng` as foreign. Fixing it surfaced a real risk: **30 US registration numbers equal unrelated UK company numbers**, so matching on the number alone would follow chains to the wrong companies.
 - Two "about" figures in the write-up (about 490 and about 400) were checked against the JSON and corrected to 485 and 341.
 - **Duplicates.** I questioned whether the 476 "duplicate_identical" records were people who should be unique, and what keys could tell them apart. They turned out to be the same registration record repeated: identical `links.self`, `etag` and content. Following the question up surfaced a gap Claude had missed: **44 people registered twice at the same company with different control natures**. The spec would have silently kept one record of each pair. I approved merging them with the union of their control natures, and the label was renamed to `repeated_identical_record` so nobody else reads it as duplicate people.
+
+## Ingest and normalise (KAN-10)
+
+**Prompt:** asked Claude Code to start KAN-10.
+
+**What it produced:**
+- `normalise.py`: pure rules (company numbers, dates, jurisdiction, person key).
+- `ingest.py`: parse, validate, quarantine with reason codes, drop repeated records.
+- `classify.py`: split records by kind, keep only current ones, follow or explain corporate PSCs, merge same-person registrations.
+- `quality.py`: the counters behind the data-quality report.
+- 74 tests.
+
+**How the AI's work was checked:**
+- **Independent cross-check.** The pipeline and `scripts/profile_snapshot.py` were written separately. On the real sample they agree on every count: 3 quarantined, 476 repeats dropped, 715 company numbers fixed, 11,726 ceased records excluded, identical corporate-edge outcomes and 44 merges. The trailer also reconciles. This is now a permanent test (`tests/test_sample_reconciliation.py`).
+- **Mutation check.** The jurisdiction rule and the control-nature merge were deliberately broken. The tests failed both times, so they really test the rules.
+
+**Errors caught along the way:**
+- Claude's own first draft counted a repeated record's fixes twice, because it checked for repeats after counting fixes. Claude caught and restructured this before running the tests.
+- One test was wrong rather than the code: a "truncated" record wasn't actually truncated, because the synthetic record was shorter than the cut point.
+- The cross-check surfaced a label mismatch between the profiler and the spec. It was aligned to the spec's `foreign_number_collision`.

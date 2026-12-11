@@ -61,7 +61,7 @@ The normalisation rule: trim, uppercase, zero-pad an all-digit number to 8, and 
 | foreign_registration | 300 | Registered outside the UK, e.g. Luxembourg, Jersey, Delaware |
 | no_registration_number | 236 | No registration number to follow |
 | not_in_snapshot | 180 | Looks UK, but the company isn't in the sample (e.g. a listed PLC with no PSCs of its own) |
-| **foreign_number_collides_with_uk_company** | **30** | A Delaware, Nevada or New York number that **happens to equal an unrelated UK company number**. Matching on the number alone would follow these to the wrong company. |
+| **foreign_number_collision** | **30** | A Delaware, Nevada or New York number that **happens to equal an unrelated UK company number**. Matching on the number alone would follow these to the wrong company. |
 
 The jurisdiction fields are free text, with more than 30 spellings of the UK: "England", "UK", "Gbr", "Gb-Eng", "Companies House", "Registrar of Companies for England and Wales" and so on. The classifier matches UK words, and treats blank or N/A as unknown rather than foreign.
 

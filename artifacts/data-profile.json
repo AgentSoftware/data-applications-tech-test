@@ -98,7 +98,7 @@
     "foreign_registration": 300,
     "no_registration_number": 236,
     "not_in_snapshot": 180,
-    "foreign_number_collides_with_uk_company": 30,
+    "foreign_number_collision": 30,
     "followable_on_number_only": 1
   },
   "registration_number_shapes_top": {
