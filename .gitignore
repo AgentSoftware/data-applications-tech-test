@@ -6,3 +6,12 @@ __pycache__/
 .venv/
 .env
 kubernetes/helm/*/charts/*.tgz
+
+# Python tooling
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+
+# Pipeline outputs
+output/
