@@ -89,7 +89,7 @@ A breadth-first walk from the requested company **visits each company at most on
 
 TASK.md leaves the shape open ("The exact shape of your output is up to you"). It only requires one lookup by company number, current PSCs, grouped by control level. Everything else here was proposed by Claude and is open to change, apart from the per-company `via`, which was the candidate's decision (section 5).
 
-Keyed by normalised `company_number`. Every company in the snapshot gets a record, including companies that only have statements. A company not in the snapshot has no record, so the API returns 404.
+Keyed by normalised `company_number`. Stored as one Postgres row per company (`company_psc`: `company_number` primary key, `snapshot_date`, `payload` jsonb), and also as `output/company_psc.jsonl`. The API should apply the same normalisation to the requested number (trim, uppercase, zero-pad, as in section 1) before its single primary-key lookup. Otherwise `6020071` won't find `06020071`. Every company in the snapshot gets a record, including companies that only have statements. A company not in the snapshot has no record, so the API returns 404.
 
 ```json
 {

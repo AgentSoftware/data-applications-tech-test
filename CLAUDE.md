@@ -30,6 +30,8 @@ python3 -m venv .venv && . .venv/bin/activate && pip install -e '.[dev]'
 pytest
 ruff check . && ruff format --check .
 python -m psc_pipeline --help
+python -m psc_pipeline --database-url postgresql:///psc_pipeline_dev   # full run into a local DB
+PSC_TEST_DATABASE_URL=postgresql:///psc_pipeline_test pytest      # include the Postgres tests
 ```
 
 ## Working style

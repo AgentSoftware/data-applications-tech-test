@@ -11,6 +11,8 @@ import logging
 import os
 from collections.abc import Sequence
 
+from psc_pipeline.pipeline import run
+
 DEFAULT_INPUT = "data/persons-with-significant-control-snapshot-2026-10-29-sample.txt.gz"
 DEFAULT_OUTPUT_DIR = "output"
 
@@ -63,6 +65,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=args.log_level, format="%(asctime)s %(levelname)s %(message)s")
     log.info("input=%s output_dir=%s dry_run=%s", args.input, args.output_dir, args.dry_run)
-    # The stages (ingest, resolve, output, report) arrive in KAN-10 to KAN-13.
-    log.error("pipeline stages not implemented yet")
-    return 1
+    try:
+        run(args.input, args.output_dir, args.database_url, args.dry_run)
+    except Exception:
+        # Log the full traceback and fail the job, so the CronJob records a failed run.
+        log.exception("pipeline failed")
+        return 1
+    return 0

@@ -7,7 +7,7 @@ name = "psc-pipeline"
 version = "0.1.0"
 description = "Builds a per-company, level-grouped Persons with Significant Control dataset from the Companies House PSC snapshot."
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["psycopg>=3.2"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]

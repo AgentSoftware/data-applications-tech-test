@@ -84,3 +84,26 @@ Key prompts given to Claude Code, and where I stepped in to correct, reject or r
 - **Cross-check.** On the real sample the resolver agrees with the profiler: maximum depth 22, 137 companies on a cycle, 19 that own themselves, no truncation.
 - **Suspicious result investigated.** No record had more than 4 levels with content, even though chains are 22 deep. Tracing the deepest chain by hand showed it's correct: 22 holding companies with no persons, ending in a "no individual or entity with significant control" statement at level 22.
 - **Mutation check.** Disabling cycle flagging failed 4 tests; disabling the lowest-level dedupe failed 2.
+
+## Serving output and Postgres load (KAN-12)
+
+**Prompt:** asked Claude Code to commit KAN-11 and start KAN-12.
+
+**What it produced:**
+- `output.py`: an atomic JSONL writer, and a Postgres load that builds `company_psc_new` (COPY, then the primary key), refuses an empty table, and swaps it in within one transaction.
+- `pipeline.py`: runs ingest → classify → resolve → write → load.
+- The CLI is wired up: it exits non-zero on any failure, so a failed CronJob run shows as failed.
+
+**Environment checks along the way:**
+- Claude found that Docker, kind, helm and kubectl aren't installed, and flagged it early because KAN-15 to KAN-17 need them.
+- It used the local Postgres 19 through dedicated `psc_pipeline_dev` and `psc_pipeline_test` databases.
+
+**How it was checked:**
+- **Load behaviour:** Postgres tests cover the primary-key lookup, a full replace on reload, a failed load leaving the previous table intact with no leftover staging table, and an empty output never replacing the table. They're skipped unless `PSC_TEST_DATABASE_URL` is set.
+- **Acceptance check:** a full CLI run into the dev database took 2.7s for 29,125 rows. A second run was idempotent. `EXPLAIN` shows an index scan on `company_psc_pkey` for the single lookup.
+
+**Errors caught along the way:**
+- Claude's first draft passed a bound parameter to `COMMENT ON TABLE`, which Postgres doesn't allow. It switched to a safely quoted literal before running anything.
+
+**Noted for the API:**
+- Lookups need the requested company number normalised the same way as the data.
