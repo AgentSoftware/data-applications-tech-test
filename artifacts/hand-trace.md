@@ -92,7 +92,7 @@ psql -d psc_pipeline_dev -c "SELECT jsonb_pretty(payload) FROM company_psc WHERE
 
 **Matches?** ☑ yes ☐ no
 
-**Differences and explanation:**
+**Differences and explanation:** at first it **didn't match**: the pipeline listed "Mr Georgia Ferdinand Pinoby" at level 2, the same person as "Mr Georgia Pinoby" at level 0 (same birth month, 10/1973; one record leaves out the middle name). That was a bug: the identity rule included the middle name. It's fixed (compatible middle names count as one person), and the output above is from the fixed pipeline. Georgia Pinoby at level 1 and Mihael Mace at level 2 are also in the raw data but correctly left out: each person appears once, at the lowest level.
 
 ---
 
@@ -104,8 +104,10 @@ Same steps. Also note **where the chain loops back** to a company already visite
 
 | Level | Company | Current persons | Current corporate PSCs (reg → tidied number) | Already visited? |
 |---|---|---|---|---|
-| 0 | 02907123 | | | |
-| | | | | |
+| 0 | 02907123 | none | Bancroft Group Limited 06341584; Teem Group Limited 07370176 | |
+| 1 | 06341584 | Mr Tomkaford Florentino | Teem Group Limited 07370176 | yes (level 1) |
+| 1 | 07370176 | none | Bancroft Sip Trustees Limited 06340948 | |
+| 2 | 06340948 | Mr Arvo Durrihy | Teem Group Limited 07370176 | **yes: the cycle** (07370176 ↔ 06340948) |
 
 {"kind":"corporate-entity-person-with-significant-control","name":"Bancroft Group Limited","notified_on":"2016-04-06","ceased_on":null,"ceased":null,"reg":"06341584","country":"England"}
 {"kind":"corporate-entity-person-with-significant-control","name":"Teem Group Limited","notified_on":"2016-04-06","ceased_on":null,"ceased":null,"reg":"07370176","country":"England"}
