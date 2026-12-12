@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import date
 
 # Valid after normalisation: 8 digits, 2 letters + 6 digits (SC, OC, NI…), or 1 letter + 7 digits
@@ -77,27 +78,61 @@ def is_current(data: dict) -> bool:
     return not data.get("ceased_on") and data.get("ceased") is not True
 
 
-def display_name_key(data: dict) -> str:
-    elements = data.get("name_elements") or {}
-    parts = [elements.get(k) for k in ("forename", "middle_name", "surname")]
-    name = " ".join(str(p) for p in parts if p) if elements.get("surname") else data.get("name")
-    return " ".join(str(name or "").lower().split())
+def _norm(s) -> str:
+    return " ".join(str(s or "").lower().split())
 
 
-def person_key(data: dict) -> tuple:
-    """Identity for merging and deduplicating persons (spec section 5).
+@dataclass(frozen=True)
+class Identity:
+    """Who a person record is, for merging and de-duplicating persons (spec section 5).
 
-    Name without title (forename, middle name, surname from name_elements; the display name
-    only if those are missing), lowercased and whitespace collapsed, + birth year and month.
-    Titles are left out because the same person appears as "Mr X" and "X" (61 in the sample).
-    Records that can't be matched safely (super-secure, or no birth date) are keyed by their
-    own links.self, so they are never merged with anyone.
+    base is (forename, surname, birth year, birth month), with no title: the same person appears
+    as "Mr X" and "X" (61 in the sample). Middle names are compared separately, because one
+    record may leave the middle name out (see PersonIndex). base is None for records that can't
+    be matched safely (super-secure, or no birth date): they are never merged with anyone.
     """
+
+    base: tuple | None
+    middle: str = ""
+
+
+def identity(data: dict) -> Identity:
+    """Works on raw record data and on classify's person dicts (same field names)."""
     dob = data.get("date_of_birth") or {}
-    name = display_name_key(data)
-    if name and dob.get("year") and data.get("kind") != SUPER_SECURE:
-        return ("person", name, dob.get("year"), dob.get("month"))
-    return ("record", (data.get("links") or {}).get("self"))
+    if data.get("kind") == SUPER_SECURE or not dob.get("year"):
+        return Identity(None)
+    el = data.get("name_elements") or {}
+    if el.get("surname"):
+        base = (_norm(el.get("forename")), _norm(el["surname"]), dob["year"], dob.get("month"))
+        return Identity(base, _norm(el.get("middle_name")))
+    name = _norm(data.get("name"))  # no name elements: fall back to the display name
+    return Identity((name, "", dob["year"], dob.get("month"))) if name else Identity(None)
+
+
+class PersonIndex:
+    """Finds whether a person has been seen before, under the compatible-middle-name rule.
+
+    Two records are the same person when their base identity matches and their middle names
+    are compatible: equal, or missing on one side. "Georgia Pinoby" matches "Georgia Ferdinand
+    Pinoby" (found by the KAN-14 hand trace), but "John Paul Smith" doesn't match "John Peter
+    Smith". Once a blank middle name is matched to a named one, the entry takes the named one,
+    so a later third variant can't join it.
+    """
+
+    def __init__(self) -> None:
+        self._by_base: dict[tuple, list[list]] = {}
+
+    def match_or_add(self, ident: Identity, value: object) -> object | None:
+        """Return the value already stored for this person, or store value and return None."""
+        if ident.base is None:
+            return None
+        entries = self._by_base.setdefault(ident.base, [])
+        for entry in entries:  # entry = [middle name, value]
+            if not entry[0] or not ident.middle or entry[0] == ident.middle:
+                entry[0] = entry[0] or ident.middle
+                return entry[1]
+        entries.append([ident.middle, value])
+        return None
 
 
 # Record kinds (spec section 3).

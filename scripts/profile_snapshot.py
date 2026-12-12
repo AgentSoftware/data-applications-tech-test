@@ -215,7 +215,11 @@ def main(path: str) -> dict:
             "notifications"
         )
 
+    def low(x):
+        return " ".join(str(x or "").lower().split())
+
     by_key, by_notif = defaultdict(set), defaultdict(set)
+    middles = defaultdict(set)  # base identity -> middle names seen ("" = none)
     same_company = defaultdict(list)  # (company, person key) -> distinct current records
     for r in records:
         d = r["data"]
@@ -223,27 +227,46 @@ def main(path: str) -> dict:
             continue
         company = norm_company_number(r["company_number"])
         dob = d.get("date_of_birth") or {}
-        # Name without title (spec section 5): forename + middle name + surname.
+        # Identity (spec section 5): forename + surname + birth year/month, no title. Middle names
+        # are compared separately below: a missing middle name matches a present one.
         el = d.get("name_elements") or {}
-        name = " ".join(
-            filter(None, (el.get("forename"), el.get("middle_name"), el.get("surname")))
-        )
-        key = (
-            " ".join((name or d.get("name") or "").lower().split()),
-            dob.get("year"),
-            dob.get("month"),
-        )
+        if el.get("surname"):
+            base = (low(el.get("forename")), low(el["surname"]), dob.get("year"), dob.get("month"))
+            middle = low(el.get("middle_name"))
+        else:
+            base, middle = (low(d.get("name")), "", dob.get("year"), dob.get("month")), ""
+        middles[base].add(middle)
+        key = (base, middle)
         by_key[key].add(company)
         if dob.get("year"):  # spec: individuals without a birth date are never merged
             same_company[(company, key)].append(d)
         if nid := notification_id(d):
             by_notif[nid].add(company)
 
-    # Same person (name + birth month/year) with more than one current registration at one company.
+    # Compatible middle names: where a base identity has exactly one named middle name, records
+    # without a middle name are the same person. With two or more different middle names it's
+    # ambiguous which one a blank belongs to, so blanks stay separate (and are counted).
+    def resolved(key):
+        base, middle = key
+        named = middles[base] - {""}
+        return (base, next(iter(named))) if not middle and len(named) == 1 else key
+
+    ambiguous = sum(1 for m in middles.values() if "" in m and len(m - {""}) > 1)
+    merged_keys = defaultdict(set)
+    for key, companies in by_key.items():
+        merged_keys[resolved(key)] |= companies
+    by_key = merged_keys
+    merged_same = defaultdict(list)
+    for (company, key), recs in same_company.items():
+        merged_same[(company, resolved(key))] += recs
+    same_company = merged_same
+
+    # Same person with more than one current registration at one company.
     groups = [g for g in same_company.values() if len(g) > 1]
     ids = [[notification_id(d) for d in g] for g in groups]
     p["person_identity"] = {
         "name_dob_keys": len(by_key),
+        "blank_middle_name_ambiguous": ambiguous,
         "name_dob_keys_at_more_than_one_company": sum(1 for v in by_key.values() if len(v) > 1),
         "notification_ids_at_more_than_one_company": sum(
             1 for v in by_notif.values() if len(v) > 1

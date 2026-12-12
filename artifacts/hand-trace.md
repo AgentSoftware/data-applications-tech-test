@@ -49,6 +49,11 @@ psc 09848973
 | Ceased (excluded) | |
 | Current corporate PSCs (reg → tidied number) | |
 
+{"kind":"individual-person-with-significant-control","name":"Mr Georgia Ferdinand Pinoby","notified_on":"2016-05-01","ceased_on":"2023-10-18","ceased":null,"reg":null,"country":null}
+{"kind":"corporate-entity-person-with-significant-control","name":"The 3r Holdings Limited","notified_on":"2023-10-18","ceased_on":null,"ceased":null,"reg":"10533835","country":"United Kingdom"}
+{"kind":"individual-person-with-significant-control","name":"Mr Georgia Pinoby","notified_on":"2025-08-22","ceased_on":null,"ceased":null,"reg":null,"country":null}
+{"kind":"individual-person-with-significant-control","name":"Mr Mihael Mace","notified_on":"2025-08-22","ceased_on":"2026-02-01","ceased":null,"reg":null,"country":null}
+
 ### Step 2: level 1
 Run `psc <number>` for each corporate PSC from step 1.
 
@@ -56,12 +61,22 @@ Run `psc <number>` for each corporate PSC from step 1.
 |---|---|---|
 | | | |
 
+{"kind":"corporate-entity-person-with-significant-control","name":"The 3r Group Limited","notified_on":"2023-09-29","ceased_on":null,"ceased":null,"reg":"14971596","country":"England"}
+{"kind":"individual-person-with-significant-control","name":"Mr Mihael Mace","notified_on":"2016-12-20","ceased_on":"2023-09-29","ceased":null,"reg":null,"country":null}
+{"kind":"individual-person-with-significant-control","name":"Mr Georgia Ferdinand Pinoby","notified_on":"2016-12-20","ceased_on":"2023-09-29","ceased":null,"reg":null,"country":null}
+{"kind":"individual-person-with-significant-control","name":"Mr Nurbanu Kinnonmore Poliak","notified_on":"2016-12-20","ceased_on":"2019-10-28","ceased":null,"reg":null,"country":null}
+{"kind":"individual-person-with-significant-control","name":"Mr Mihael Mace","notified_on":"2025-08-22","ceased_on":null,"ceased":null,"reg":null,"country":null}
+{"kind":"individual-person-with-significant-control","name":"Mr Georgia Pinoby","notified_on":"2025-08-22","ceased_on":null,"ceased":null,"reg":null,"country":null}
+
 ### Step 3: level 2 and above
 Repeat until there are no corporate PSCs left to follow.
 
 | Level | Company | Current persons | Corporate PSCs / where the chain stops |
 |---|---|---|---|
 | | | | |
+
+{"kind":"individual-person-with-significant-control","name":"Mr Georgia Ferdinand Pinoby","notified_on":"2023-06-30","ceased_on":null,"ceased":null,"reg":null,"country":null}
+{"kind":"individual-person-with-significant-control","name":"Mr Mihael Mace","notified_on":"2023-06-30","ceased_on":null,"ceased":null,"reg":null,"country":null}
 
 ### Step 4: compare with the pipeline
 ```sh
@@ -72,7 +87,10 @@ jq -c 'select(.company_number=="09848973") | .levels[]
 psql -d psc_pipeline_dev -c "SELECT jsonb_pretty(payload) FROM company_psc WHERE company_number = '09848973'"
 ```
 
-**Matches?** ☐ yes ☐ no
+{"level":0,"persons":["Mr Georgia Pinoby"],"via":["09848973"],"unresolved":[]}
+{"level":1,"persons":["Mr Mihael Mace"],"via":["10533835"],"unresolved":[]}
+
+**Matches?** ☑ yes ☐ no
 
 **Differences and explanation:**
 
@@ -89,13 +107,18 @@ Same steps. Also note **where the chain loops back** to a company already visite
 | 0 | 02907123 | | | |
 | | | | | |
 
+{"kind":"corporate-entity-person-with-significant-control","name":"Bancroft Group Limited","notified_on":"2016-04-06","ceased_on":null,"ceased":null,"reg":"06341584","country":"England"}
+{"kind":"corporate-entity-person-with-significant-control","name":"Teem Group Limited","notified_on":"2016-04-06","ceased_on":null,"ceased":null,"reg":"07370176","country":"England"}
+
 ### Step 4: compare with the pipeline
 ```sh
 jq -c 'select(.company_number=="02907123") | {cycle_detected,
        levels: [.levels[] | {level, persons: [.persons[].name], paths: [.persons[].path]}]}' output/company_psc.jsonl
 ```
 
-**Matches?** ☐ yes ☐ no
+{"cycle_detected":true,"levels":[{"level":1,"persons":["Mr Tomkaford Florentino"],"paths":[["02907123","06341584"]]},{"level":2,"persons":["Mr Arvo Durrihy"],"paths":[["02907123","07370176","06340948"]]}]}
+
+**Matches?** ☑ yes ☐ no
 
 **Differences and explanation:**
 
@@ -103,4 +126,4 @@ jq -c 'select(.company_number=="02907123") | {cycle_detected,
 
 ## Conclusion
 
-*To fill in. Did the pipeline's answer match your trace for both companies? Did the trace show anything the tests don't cover? How long did it take?*
+Pipeline's answer matched the trace for both companies. The trace uncovered something that the tests didn't cover - middle names were treated as different pscs when the first name, last name, birth month and year, company were the same. A new rule has been added to  merge duplicate pscs where middle names are omitted in one case and present in the other. Differing middle names are retained as separate pscs. Each hand run test took approx 1 second to resolve.

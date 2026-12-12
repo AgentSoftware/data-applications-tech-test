@@ -140,3 +140,17 @@ Key prompts given to Claude Code, and where I stepped in to correct, reject or r
 - **I run the hand trace myself,** not Claude, so a human checks the AI's output. Claude wrote and test-ran the commands but deliberately didn't fill in any answers.
 
 **Surprise:** the tiny fixture breaches two thresholds (1 of 14 lines quarantined; 1 of 5 corporate PSCs unresolved). That's correct behaviour, so the end-to-end test now asserts it: the breaches are reported and logged as warnings, and the job still exits 0 (the KAN-13 scope cut).
+
+## Hand trace result: middle-name identity fix (KAN-14)
+
+**What happened:** I ran the hand trace myself and reported that neither company matched the pipeline.
+
+**What Claude found when it checked my trace against the raw data:**
+- **`02907123` (cycle):** the pipeline was right. My trace stopped at level 0, which has only corporate PSCs; following them gives Tomkaford Florentino at level 1 and Arvo Durrihy at level 2, with the cycle between 07370176 and 06340948.
+- **`09848973`:** two differences were the "once, at the lowest level" rule working as designed (Georgia Pinoby and Mihael Mace appear again higher up the chain). The third was a **real bug**: "Georgia Pinoby" (level 0) and "Georgia Ferdinand Pinoby" (level 2) have the same birth month and are almost certainly one person, but the identity key included the middle name, so the response listed them twice. None of the tests had caught it.
+
+**Measured across the sample:** 20 responses had the same forename, surname and birth month with the middle name missing on one side; 2 had genuinely different middle names.
+
+**Decision (mine):** match when middle names are compatible (equal, or one missing). Different middle names stay separate.
+
+**Change:** `normalise.identity` + `PersonIndex`, used for both the same-company merge and cross-level de-duplication; spec section 5 and the profile updated; the profiler re-implements the rule independently (grouping, not an index) and agrees (50 same-company merges). A mutation check (strict middle names) fails 4 tests, including the sample cross-check.

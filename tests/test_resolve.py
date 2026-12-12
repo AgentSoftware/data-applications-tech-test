@@ -222,3 +222,25 @@ def test_resolve_all_counts_into_quality():
     assert q.resolution["responses_with_cycle"] == 2
     assert q.resolution["companies_on_a_cycle"] == 2
     assert q.max_depth == 1
+
+
+def test_missing_middle_name_is_the_same_person_across_levels():
+    # KAN-14 hand trace of 09848973: "Georgia Pinoby" at level 0 and "Georgia Ferdinand Pinoby"
+    # (same birth month) at level 2 were shown twice. Same person: once, at the lowest level.
+    def georgia(company, middle=None):
+        elements = {"title": "Mr", "forename": "Georgia", "surname": "Pinoby"}
+        if middle:
+            elements["middle_name"] = middle
+        full = " ".join(filter(None, ("Mr Georgia", middle, "Pinoby")))
+        return individual(company, name=full, year=1973, month=10, name_elements=elements)
+
+    rec, stats = resolve(
+        "ZZ000001",
+        georgia("ZZ000001"),
+        corporate("ZZ000001", reg="ZZ000002"),
+        individual("ZZ000002", name="Mihael Mace"),
+        corporate("ZZ000002", reg="ZZ000003"),
+        georgia("ZZ000003", middle="Ferdinand"),
+    )
+    assert names_by_level(rec) == {0: ["Mr Georgia Pinoby"], 1: ["Mihael Mace"]}
+    assert stats["seen_at_lower_level"] == 1

@@ -1,11 +1,12 @@
 import pytest
 
 from psc_pipeline.normalise import (
+    PersonIndex,
+    identity,
     is_current,
     jurisdiction,
     normalise_company_number,
     normalise_date,
-    person_key,
 )
 
 
@@ -88,7 +89,30 @@ def test_is_current():
     assert is_current({"ceased": False})
 
 
-def test_person_key_matches_on_name_and_birth_month():
+def same(*records):
+    """Feed records through one PersonIndex; return which first record each matched (or itself)."""
+    index = PersonIndex()
+    return [
+        index.match_or_add(identity(r), r["links"]["self"]) or r["links"]["self"] for r in records
+    ]
+
+
+def person(self_link, forename="Niall", surname="Mcgarraghy", middle=None, title=None, month=4):
+    elements = {"forename": forename, "surname": surname}
+    if middle:
+        elements["middle_name"] = middle
+    if title:
+        elements["title"] = title
+    return {
+        "kind": "individual-person-with-significant-control",
+        "name": " ".join(filter(None, (title, forename, middle, surname))),
+        "name_elements": elements,
+        "date_of_birth": {"year": 1970, "month": month},
+        "links": {"self": self_link},
+    }
+
+
+def test_matches_on_name_and_birth_month_using_display_name_when_no_elements():
     a = {
         "kind": "individual-person-with-significant-control",
         "name": "Mr  Ada  LOVELACE",
@@ -97,54 +121,42 @@ def test_person_key_matches_on_name_and_birth_month():
     }
     b = {**a, "name": "mr ada lovelace", "links": {"self": "b"}}
     c = {**a, "date_of_birth": {"year": 1980, "month": 2}, "links": {"self": "c"}}
-    assert person_key(a) == person_key(b)
-    assert person_key(a) != person_key(c)
+    assert same(a, b, c) == ["a", "a", "c"]
 
 
-def test_person_key_never_merges_unidentifiable_records():
+def test_never_merges_unidentifiable_records():
     no_dob = {
         "kind": "individual-person-with-significant-control",
         "name": "Ada",
         "links": {"self": "x"},
     }
-    no_dob2 = {**no_dob, "links": {"self": "y"}}
     secure = {"kind": "super-secure-person-with-significant-control", "links": {"self": "s"}}
-    secure2 = {**secure, "links": {"self": "t"}}
-    assert person_key(no_dob) != person_key(no_dob2)
-    assert person_key(secure) != person_key(secure2)
+    assert same(no_dob, {**no_dob, "links": {"self": "y"}}) == ["x", "y"]
+    assert same(secure, {**secure, "links": {"self": "t"}}) == ["s", "t"]
 
 
-def test_person_key_ignores_titles():
+def test_ignores_titles():
     # 61 people in the sample appear both with and without a title.
-    base = {
-        "kind": "individual-person-with-significant-control",
-        "date_of_birth": {"year": 1970, "month": 4},
-    }
-    with_title = {
-        **base,
-        "name": "Mr Niall Villarrealson Mcgarraghy",
-        "name_elements": {
-            "title": "Mr",
-            "forename": "Niall",
-            "middle_name": "Villarrealson",
-            "surname": "Mcgarraghy",
-        },
-        "links": {"self": "a"},
-    }
-    without = {
-        **base,
-        "name": "Niall Villarrealson Mcgarraghy",
-        "name_elements": {
-            "forename": "Niall",
-            "middle_name": "Villarrealson",
-            "surname": "Mcgarraghy",
-        },
-        "links": {"self": "b"},
-    }
-    other_middle = {
-        **without,
-        "name_elements": {"forename": "Niall", "surname": "Mcgarraghy"},
-        "links": {"self": "c"},
-    }
-    assert person_key(with_title) == person_key(without)
-    assert person_key(with_title) != person_key(other_middle)
+    assert same(
+        person("a", middle="Villarrealson", title="Mr"), person("b", middle="Villarrealson")
+    ) == ["a", "a"]
+
+
+def test_missing_middle_name_matches_either_way():
+    # KAN-14 hand trace: "Georgia Pinoby" and "Georgia Ferdinand Pinoby", same birth month.
+    assert same(person("a"), person("b", middle="Ferdinand")) == ["a", "a"]
+    assert same(person("a", middle="Ferdinand"), person("b")) == ["a", "a"]
+
+
+def test_different_middle_names_or_birth_months_stay_separate():
+    assert same(person("a", middle="Paul"), person("b", middle="Peter")) == ["a", "b"]
+    assert same(person("a"), person("b", month=5)) == ["a", "b"]
+
+
+def test_blank_middle_name_cannot_join_two_different_middle_names():
+    # Once "Niall" has matched "Niall Paul", a later "Niall Peter" is someone else.
+    assert same(person("a"), person("b", middle="Paul"), person("c", middle="Peter")) == [
+        "a",
+        "a",
+        "c",
+    ]

@@ -211,21 +211,22 @@
     "self_owning_companies": 19
   },
   "person_identity": {
-    "name_dob_keys": 24967,
-    "name_dob_keys_at_more_than_one_company": 450,
+    "name_dob_keys": 24940,
+    "blank_middle_name_ambiguous": 0,
+    "name_dob_keys_at_more_than_one_company": 470,
     "notification_ids_at_more_than_one_company": 196,
     "same_person_multiple_registrations_at_one_company": {
-      "groups": 49,
+      "groups": 50,
       "notification_id_same": 15,
       "notification_id_different": 13,
-      "notification_id_missing_on_one": 21,
-      "natures_of_control_differ": 37
+      "notification_id_missing_on_one": 22,
+      "natures_of_control_differ": 38
     }
   },
   "warnings": {
     "repeated_identical_record": 476,
     "ceased_before_notified": 107,
-    "same_person_multiple_registrations": 49,
+    "same_person_multiple_registrations": 50,
     "current_individual_missing_dob": 15,
     "current_individual_missing_natures_of_control": 10,
     "ceased_on_datetime_format": 4,

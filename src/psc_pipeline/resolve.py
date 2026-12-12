@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from psc_pipeline.classify import CompanyPSCs
+from psc_pipeline.normalise import PersonIndex, identity
 from psc_pipeline.quality import Quality
 
 SAFETY_CAP = 50  # not a depth limit: real chains reach 22. Only stops a runaway walk.
@@ -103,7 +104,7 @@ def resolve_company(
     levels: list[dict] = []
     statements: list[dict] = []
     exemptions: list[dict] = []
-    found: dict[tuple, tuple[int, dict]] = {}  # person key -> (level, output entry)
+    found = PersonIndex()  # person -> (level first found, output entry)
     path: dict[str, list[str]] = {start: [start]}
     stats = {"multi_via": 0, "seen_at_lower_level": 0, "depth": 0}
 
@@ -113,9 +114,11 @@ def resolve_company(
         entry = {"level": level, "persons": [], "non_person_controllers": [], "unresolved": []}
         for company in frontier:
             co, route = companies[company], path[company]
-            for key, person in co.persons.items():
-                if key in found:
-                    first_level, out = found[key]
+            for person in co.persons.values():
+                out = _entry(person, company, route)
+                seen = found.match_or_add(identity(person), (level, out))
+                if seen is not None:
+                    first_level, out = seen
                     if first_level == level:
                         # Same person through another company at this level: keep that
                         # company's own control details alongside the first (candidate decision).
@@ -126,8 +129,6 @@ def resolve_company(
                     else:
                         stats["seen_at_lower_level"] += 1
                     continue
-                out = _entry(person, company, route)
-                found[key] = (level, out)
                 entry["persons"].append(out)
             for x in co.non_person_controllers:
                 entry["non_person_controllers"].append(_entry(x, company, route))

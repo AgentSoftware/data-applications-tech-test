@@ -17,10 +17,11 @@ from psc_pipeline.normalise import (
     PERSON_KINDS,
     STATEMENT,
     SUPER_SECURE,
+    PersonIndex,
+    identity,
     is_current,
     jurisdiction,
     normalise_company_number,
-    person_key,
 )
 from psc_pipeline.quality import Quality
 
@@ -48,13 +49,14 @@ class Edge:
 @dataclass
 class CompanyPSCs:
     company_number: str
-    # person identity key (normalise.person_key) -> person; the key lets resolve dedupe
-    persons: dict[tuple, dict] = field(default_factory=dict)
+    # first source record (links.self) -> person, with same-person registrations merged
+    persons: dict[str, dict] = field(default_factory=dict)
     non_person_controllers: list[dict] = field(default_factory=list)
     edges: list[Edge] = field(default_factory=list)
     unresolved: list[dict] = field(default_factory=list)
     statements: list[dict] = field(default_factory=list)
     exemptions: list[dict] = field(default_factory=list)
+    _index: PersonIndex = field(default_factory=PersonIndex, repr=False, compare=False)
 
 
 def classify(records: list[Record], snapshot_date: str, quality: Quality) -> dict[str, CompanyPSCs]:
@@ -80,7 +82,7 @@ def classify(records: list[Record], snapshot_date: str, quality: Quality) -> dic
             flags.append("notified_after_snapshot")
 
         if kind in PERSON_KINDS:
-            _add_person(company.persons, d, flags, quality)
+            _add_person(company, d, flags, quality)
         elif kind in NON_PERSON_CONTROLLER_KINDS:
             company.non_person_controllers.append(_controller(d, flags))
         elif kind == CORPORATE:
@@ -95,7 +97,7 @@ def classify(records: list[Record], snapshot_date: str, quality: Quality) -> dic
     return companies
 
 
-def _add_person(by_key: dict[tuple, dict], d: dict, flags: list[str], quality: Quality) -> None:
+def _add_person(company: CompanyPSCs, d: dict, flags: list[str], quality: Quality) -> None:
     kind = d["kind"]
     if kind == SUPER_SECURE:
         # Details withheld by Companies House: keep that it exists, not who it is.
@@ -112,13 +114,12 @@ def _add_person(by_key: dict[tuple, dict], d: dict, flags: list[str], quality: Q
     person["source_records"] = [d["links"]["self"]]
     person["flags"] = list(flags)
 
-    key = person_key(d)
-    if key not in by_key:
-        by_key[key] = person
+    existing = company._index.match_or_add(identity(d), person)
+    if existing is None:
+        company.persons[d["links"]["self"]] = person
         return
 
     # Same person, another registration at the same company: merge, losing nothing (spec 5).
-    existing = by_key[key]
     if len(existing["source_records"]) == 1:
         quality.warnings["same_person_multiple_registrations"] += 1
     existing["source_records"] += person["source_records"]
