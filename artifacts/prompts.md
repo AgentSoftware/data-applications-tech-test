@@ -107,3 +107,21 @@ Key prompts given to Claude Code, and where I stepped in to correct, reject or r
 
 **Noted for the API:**
 - Lookups need the requested company number normalised the same way as the data.
+
+## Data quality report (KAN-13)
+
+**Prompt:** asked Claude Code to commit KAN-12 and start KAN-13.
+
+**What it produced:**
+- `report.py`, which writes `output/dq_report.json` and `output/quarantine.jsonl` (raw line, line number, reason).
+- A two-line summary in the logs.
+- **Trailer reconciliation.** A gap between the publisher's totals and the accepted records is only OK if the quarantined records can explain it.
+- **Thresholds,** each set from the sample with headroom: quarantine rate ≤ 0.1%, corporate PSCs that can't be followed ≤ 15%, no conflicting repeats, no truncated responses. A breach makes the report's status "attention" and logs a warning, but doesn't fail the run (agreed scope cut).
+
+**Errors caught along the way:**
+- **Report order.** Running it showed the report was written *after* the database load, so a failed load would leave no report, which is exactly when you'd want one. It now writes the report first and updates it after the load. A test covers the case where the load fails.
+- **A wrong test.** It assumed 3 of 100 quarantined lines was fine, but that's a 3% rate, which really does breach the 0.1% threshold. The report was right and the fixture was fixed.
+
+**How it was checked:**
+- On the real sample, the report's counts match the independent profile for accepted, current and ceased records by kind, and for corporate PSC outcomes.
+- All three trailer totals reconcile, and the status is "ok".

@@ -73,7 +73,7 @@ def ingest(lines: Iterable[str], quality: Quality) -> Ingested:
         try:
             obj = json.loads(raw)
         except json.JSONDecodeError as e:
-            quality.quarantine_record("invalid_json", lineno, raw, f"{e.msg} at char {e.pos}")
+            quality.quarantine_record("invalid_json", lineno, raw, f"{e.msg} (char {e.pos})")
             continue
 
         data = obj.get("data") if isinstance(obj, dict) else None
@@ -106,6 +106,7 @@ def ingest(lines: Iterable[str], quality: Quality) -> Ingested:
                 quality.quarantine_record(
                     "repeated_conflicting_record", rec.line, json.dumps(earlier), self_link
                 )
+                quality.accepted[rec.data["kind"]] -= 1
                 rec.data = None  # removed below; keeps the other indexes valid
             seen[self_link] = _CONFLICTED
             continue
@@ -149,6 +150,7 @@ def ingest(lines: Iterable[str], quality: Quality) -> Ingested:
             if value is not None:
                 data[f] = value
 
+        quality.accepted[kind] += 1
         index[self_link] = len(out.records)
         out.records.append(Record(line=lineno, company_number=company, data=data))
 

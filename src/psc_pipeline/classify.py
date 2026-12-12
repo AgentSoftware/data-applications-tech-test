@@ -73,6 +73,7 @@ def classify(records: list[Record], snapshot_date: str, quality: Quality) -> dic
                 quality.warnings["ceased_before_notified"] += 1
             continue
 
+        quality.current[kind] += 1
         flags = []
         if d.get("notified_on") and d["notified_on"] > snapshot_date:
             quality.warnings["notified_after_snapshot"] += 1

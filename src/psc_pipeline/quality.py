@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 @dataclass
 class Quality:
     records_read: int = 0
+    accepted: Counter = field(default_factory=Counter)  # kind -> records that passed ingest
+    current: Counter = field(default_factory=Counter)  # kind -> current (not ceased) records
     quarantined: Counter = field(default_factory=Counter)  # reason -> count
     fixed: Counter = field(default_factory=Counter)
     dropped: Counter = field(default_factory=Counter)

@@ -76,3 +76,19 @@ def test_resolve_agrees_with_profile(run):
     assert q.resolution["companies_on_a_cycle"] == g["companies_in_a_cycle"]
     assert q.resolution["self_owning_companies"] == g["self_owning_companies"]
     assert q.resolution["responses_truncated"] == 0
+
+
+def test_dq_report_on_sample_agrees_with_profile(tmp_path):
+    from psc_pipeline.pipeline import run as run_pipeline
+
+    p = json.loads(PROFILE.read_text())
+    report = run_pipeline(SAMPLE, tmp_path).report
+    assert report["status"] == "ok", report["problems"]
+    assert all(c["ok"] for c in report["reconciliation"])
+    assert report["input"]["lines_read"] == p["lines"]
+    assert report["input"]["quarantined_by_reason"] == {"invalid_json": len(p["invalid_json"])}
+    assert report["input"]["accepted_by_kind"] == p["unique_records_by_kind"]
+    assert report["current_records"]["current_by_kind"] == p["current_by_kind"]
+    assert report["current_records"]["ceased_excluded_by_kind"] == p["ceased_by_kind"]
+    assert report["corporate_pscs"]["outcomes"] == p["current_corporate_psc_resolution"]
+    assert report["ownership_chains"]["max_depth"] == 22
