@@ -125,3 +125,18 @@ Key prompts given to Claude Code, and where I stepped in to correct, reject or r
 **How it was checked:**
 - On the real sample, the report's counts match the independent profile for accepted, current and ceased records by kind, and for corporate PSC outcomes.
 - All three trailer totals reconcile, and the status is "ok".
+
+## End-to-end test and hand trace (KAN-14)
+
+**Prompt:** asked Claude Code to commit KAN-13 and move on to KAN-14.
+
+**What it produced:**
+- **End-to-end test** (`tests/test_e2e.py`). It runs the real CLI as a subprocess, as the CronJob would, on a 14-line readable fixture (`tests/fixtures/`, described line by line in its README). The fixture covers the TASK.md Ada/Bo/Cy chain, dirty company and registration numbers, a ceased PSC, a repeated record, a truncated line, a foreign corporate owner, a cycle, a statement-only company and trailer reconciliation.
+- **Other end-to-end tests:** configuration through env vars (as the chart does it), a missing input file failing the job, and the full CLI → Postgres → single lookup.
+- **`artifacts/hand-trace.md`:** step-by-step `gzcat` + `jq` instructions with blank tables. No pipeline code is used.
+
+**Decisions I made:**
+- **Two companies to trace:** `09848973` (a plain 3-level chain) and `02907123` (an ownership cycle).
+- **I run the hand trace myself,** not Claude, so a human checks the AI's output. Claude wrote and test-ran the commands but deliberately didn't fill in any answers.
+
+**Surprise:** the tiny fixture breaches two thresholds (1 of 14 lines quarantined; 1 of 5 corporate PSCs unresolved). That's correct behaviour, so the end-to-end test now asserts it: the breaches are reported and logged as warnings, and the job still exits 0 (the KAN-13 scope cut).
