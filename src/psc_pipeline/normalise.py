@@ -77,15 +77,24 @@ def is_current(data: dict) -> bool:
     return not data.get("ceased_on") and data.get("ceased") is not True
 
 
+def display_name_key(data: dict) -> str:
+    elements = data.get("name_elements") or {}
+    parts = [elements.get(k) for k in ("forename", "middle_name", "surname")]
+    name = " ".join(str(p) for p in parts if p) if elements.get("surname") else data.get("name")
+    return " ".join(str(name or "").lower().split())
+
+
 def person_key(data: dict) -> tuple:
     """Identity for merging and deduplicating persons (spec section 5).
 
-    Name (lowercased, whitespace collapsed) + birth year and month. Records that can't be
-    matched safely (super-secure, or no birth date) are keyed by their own links.self, so
-    they are never merged with anyone.
+    Name without title (forename, middle name, surname from name_elements; the display name
+    only if those are missing), lowercased and whitespace collapsed, + birth year and month.
+    Titles are left out because the same person appears as "Mr X" and "X" (61 in the sample).
+    Records that can't be matched safely (super-secure, or no birth date) are keyed by their
+    own links.self, so they are never merged with anyone.
     """
     dob = data.get("date_of_birth") or {}
-    name = " ".join(str(data.get("name") or "").lower().split())
+    name = display_name_key(data)
     if name and dob.get("year") and data.get("kind") != SUPER_SECURE:
         return ("person", name, dob.get("year"), dob.get("month"))
     return ("record", (data.get("links") or {}).get("self"))

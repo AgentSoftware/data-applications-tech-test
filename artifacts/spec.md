@@ -73,18 +73,21 @@ A breadth-first walk from the requested company **visits each company at most on
 
 - **Level 0:** current persons registered against the requested company.
 - **Level *n*:** current persons registered against companies first reached after *n* hops up the corporate chain.
-- **Each person appears once**, at the **lowest** level where they're found. Their `via` field lists every company they're registered against at that level. `path` gives one shortest chain of company numbers from the requested company to that company.
-- **Person identity** for this deduplication is the lowercased, whitespace-collapsed name plus birth year and month. The snapshot has no reliable cross-company person ID (see the profile).
+- **Each person appears once**, at the **lowest** level where they're found. `path` gives one shortest chain of company numbers from the requested company to the first company they were found at.
+- **One person, several companies at the same level (candidate).** In the sample, 46 times a person is found through a second company at the same level (counted in the data-quality report as `person_found_via_several_companies_same_level`), e.g. one person owns two intermediate holding companies. `via` holds **one entry per company**, each with that company's own `natures_of_control` and `notified_on`, so control details are neither dropped nor mixed between companies. Every entry in a level (person, non-person controller or unresolved) uses this `via` shape, so the API consumer reads them all one way.
+- **Person identity** for this deduplication is the name **without title** (forename + middle name + surname from `name_elements`), lowercased and whitespace-collapsed, plus birth year and month. Titles are left out because 61 people appear both with and without one ("Mr X" and "X") **(candidate)**. The snapshot has no reliable cross-company person ID (see the profile).
 - **Super-secure persons and individuals with no birth date are never merged.** Their identity is their own `links.self`.
-- **Same person, several registrations at one company (candidate).** 44 in the sample: separate records with the same identity key, often holding different control natures. They're **merged into one person**:
+- **Same person, several registrations at one company (candidate).** 49 in the sample: separate records with the same identity key, often holding different control natures. They're **merged into one person**:
   - `natures_of_control` is the **union** of both records, so no control information is lost.
   - `notified_on` is the earliest of the two.
   - `source_records` lists every `links.self` that was merged.
 
-  Each case is counted in the data-quality report as `same_person_multiple_registrations`. The `notifications` link isn't used to confirm or reject a merge: it disagrees with itself in 10 of the 44 cases (see the profile).
+  Each case is counted in the data-quality report as `same_person_multiple_registrations`. The `notifications` link isn't used to confirm or reject a merge: it disagrees with itself in 13 of the 49 cases (see the profile).
 - **Known limitation:** two different people with the same name and birth month controlling the same company tree would be merged into one.
 
-## 6. Output record (one per company)
+## 6. Output record (one per company) **(default, except `via`)**
+
+TASK.md leaves the shape open ("The exact shape of your output is up to you"). It only requires one lookup by company number, current PSCs, grouped by control level. Everything else here was proposed by Claude and is open to change, apart from the per-company `via`, which was the candidate's decision (section 5).
 
 Keyed by normalised `company_number`. Every company in the snapshot gets a record, including companies that only have statements. A company not in the snapshot has no record, so the API returns 404.
 
@@ -103,10 +106,14 @@ Keyed by normalised `company_number`. Every company in the snapshot gets a recor
           "date_of_birth": {"month": 1, "year": 1980},
           "nationality": "British",
           "country_of_residence": "England",
-          "natures_of_control": ["ownership-of-shares-75-to-100-percent"],
-          "notified_on": "2016-04-06",
           "redacted": false,
-          "via": ["ZZ000001"],
+          "via": [
+            {
+              "company_number": "ZZ000001",
+              "natures_of_control": ["ownership-of-shares-75-to-100-percent"],
+              "notified_on": "2016-04-06"
+            }
+          ],
           "path": ["ZZ000001"],
           "source_records": ["/company/ZZ000001/persons-with-significant-control/individual/…"],
           "flags": []
@@ -115,8 +122,16 @@ Keyed by normalised `company_number`. Every company in the snapshot gets a recor
       "non_person_controllers": [],
       "unresolved": []
     },
-    {"level": 1, "persons": [{"name": "Bo …", "via": ["ZZ000002"], "path": ["ZZ000001", "ZZ000002"]}], "non_person_controllers": [], "unresolved": []},
-    {"level": 2, "persons": [{"name": "Cy …", "via": ["ZZ000003"], "path": ["ZZ000001", "ZZ000002", "ZZ000003"]}], "non_person_controllers": [], "unresolved": []}
+    {
+      "level": 1,
+      "persons": [{"name": "Bo …", "via": [{"company_number": "ZZ000002", "natures_of_control": ["…"], "notified_on": "…"}], "path": ["ZZ000001", "ZZ000002"]}],
+      "non_person_controllers": [],
+      "unresolved": [
+        {"name": "Lux Holdings SARL", "registration_number": "B123456", "country_registered": "Luxembourg", "reason": "foreign_registration",
+         "via": [{"company_number": "ZZ000002", "natures_of_control": ["…"], "notified_on": "…"}], "path": ["ZZ000001", "ZZ000002"], "source_records": ["…"]}
+      ]
+    },
+    {"level": 2, "persons": [{"name": "Cy …", "via": [{"company_number": "ZZ000003", "natures_of_control": ["…"], "notified_on": "…"}], "path": ["ZZ000001", "ZZ000002", "ZZ000003"]}], "non_person_controllers": [], "unresolved": []}
   ],
   "statements": [{"company_number": "ZZ000001", "level": 0, "statement": "…", "notified_on": "…"}],
   "exemptions": [],
@@ -125,7 +140,8 @@ Keyed by normalised `company_number`. Every company in the snapshot gets a recor
 }
 ```
 
-- **Levels list:** a level appears only if it has persons, non-person controllers or unresolved entries.
+- **Levels list:** a level appears only if it has persons, non-person controllers or unresolved entries. Levels can be skipped. Example from the sample: `04555610` sits under a 22-company chain of holding companies with no persons. Its `levels` list is empty, and the top company's "no individual or entity with significant control" statement explains why (tagged `level: 22`).
+- **`truncated`** is true only if the safety cap of 50 levels is hit (never, in the sample).
 - **Statements and exemptions:** these are included for **every company in the tree**, tagged with company and level, because a statement on a parent explains a gap higher up.
 - **Addresses are left out (default).** The endpoint answers *who*; leaving out addresses limits how much personal data is copied into the serving store. They're easy to add if the API needs them.
 

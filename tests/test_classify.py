@@ -20,7 +20,7 @@ def test_ceased_records_are_excluded_and_counted():
         record("01234567", "super-secure-person-with-significant-control", ceased=True),
         statement("01234567", ceased_on="2021-01-01"),
     )
-    assert [p["name"] for p in companies["01234567"].persons] == ["Now"]
+    assert [p["name"] for p in companies["01234567"].persons.values()] == ["Now"]
     assert companies["01234567"].statements == []
     assert sum(q.ceased_excluded.values()) == 3
 
@@ -48,12 +48,12 @@ def test_kinds_are_split_per_spec():
         record(c, "exemptions", exemptions={"psc-exempt-as-trading-on-regulated-market": {}}),
     )
     co = companies[c]
-    assert sorted(p["kind"] for p in co.persons) == [
+    assert sorted(p["kind"] for p in co.persons.values()) == [
         "individual-beneficial-owner",
         "individual-person-with-significant-control",
         "super-secure-person-with-significant-control",
     ]
-    secure = next(p for p in co.persons if p["redacted"])
+    secure = next(p for p in co.persons.values() if p["redacted"])
     assert secure["name"] is None
     assert [x["name"] for x in co.non_person_controllers] == ["HM Treasury", "Overseas Holdings SA"]
     assert len(co.statements) == 1 and len(co.exemptions) == 1
@@ -61,12 +61,14 @@ def test_kinds_are_split_per_spec():
 
 def test_company_with_only_statements_still_gets_an_entry():
     companies, _ = run(statement("01234567"))
-    assert companies["01234567"].persons == [] and len(companies["01234567"].statements) == 1
+    assert companies["01234567"].persons == {} and len(companies["01234567"].statements) == 1
 
 
 def test_future_notified_on_is_kept_and_flagged():
     companies, q = run(individual("01234567", notified_on="2026-12-31"))
-    assert companies["01234567"].persons[0]["flags"] == ["notified_after_snapshot"]
+    assert next(iter(companies["01234567"].persons.values()))["flags"] == [
+        "notified_after_snapshot"
+    ]
     assert q.warnings["notified_after_snapshot"] == 1
 
 
@@ -126,7 +128,7 @@ def test_same_person_twice_at_one_company_is_merged_without_losing_control():
             natures_of_control=["right-to-appoint-and-remove-directors"],
         ),
     )
-    [person] = companies[c].persons
+    [person] = companies[c].persons.values()
     assert person["natures_of_control"] == [
         "ownership-of-shares-25-to-50-percent",
         "right-to-appoint-and-remove-directors",

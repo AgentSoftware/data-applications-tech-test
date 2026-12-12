@@ -63,3 +63,16 @@ def test_classify_agrees_with_profile(run):
     )
     assert q.warnings["notified_after_snapshot"] == w["notified_after_snapshot"]
     assert q.warnings["ceased_before_notified"] == w["ceased_before_notified"]
+
+
+def test_resolve_agrees_with_profile(run):
+    from psc_pipeline.resolve import resolve_all
+
+    out, companies, q, p = run
+    records = list(resolve_all(companies, snapshot_date(out.trailer, SAMPLE), q))
+    g = p["graph"]
+    assert len(records) == p["companies_normalised"]
+    assert q.max_depth == max(int(k) for k in g["max_levels_above_company_histogram"])
+    assert q.resolution["companies_on_a_cycle"] == g["companies_in_a_cycle"]
+    assert q.resolution["self_owning_companies"] == g["self_owning_companies"]
+    assert q.resolution["responses_truncated"] == 0

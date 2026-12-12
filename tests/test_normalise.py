@@ -112,3 +112,39 @@ def test_person_key_never_merges_unidentifiable_records():
     secure2 = {**secure, "links": {"self": "t"}}
     assert person_key(no_dob) != person_key(no_dob2)
     assert person_key(secure) != person_key(secure2)
+
+
+def test_person_key_ignores_titles():
+    # 61 people in the sample appear both with and without a title.
+    base = {
+        "kind": "individual-person-with-significant-control",
+        "date_of_birth": {"year": 1970, "month": 4},
+    }
+    with_title = {
+        **base,
+        "name": "Mr Niall Villarrealson Mcgarraghy",
+        "name_elements": {
+            "title": "Mr",
+            "forename": "Niall",
+            "middle_name": "Villarrealson",
+            "surname": "Mcgarraghy",
+        },
+        "links": {"self": "a"},
+    }
+    without = {
+        **base,
+        "name": "Niall Villarrealson Mcgarraghy",
+        "name_elements": {
+            "forename": "Niall",
+            "middle_name": "Villarrealson",
+            "surname": "Mcgarraghy",
+        },
+        "links": {"self": "b"},
+    }
+    other_middle = {
+        **without,
+        "name_elements": {"forename": "Niall", "surname": "Mcgarraghy"},
+        "links": {"self": "c"},
+    }
+    assert person_key(with_title) == person_key(without)
+    assert person_key(with_title) != person_key(other_middle)

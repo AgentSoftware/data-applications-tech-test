@@ -77,7 +77,7 @@ The jurisdiction fields are free text, with more than 30 spellings of the UK: "E
 
 ## People: identity across companies
 
-There's no reliable person ID in the snapshot. The data README says each person keeps the same fake name and birth date wherever they appear. On name + birth month/year, **409** individuals appear at more than one company.
+There's no reliable person ID in the snapshot. The data README says each person keeps the same fake name and birth date wherever they appear. On name (without title) + birth month/year, **450** individuals appear at more than one company. The key leaves out the title, because 61 people appear both with and without one ("Mr X" and "X").
 
 Keys available on a record, and what each one actually identifies:
 
@@ -91,9 +91,9 @@ Keys available on a record, and what each one actually identifies:
 
 ### The same person registered more than once at one company
 
-**44** cases where the same name + birth month/year has two **separate** current registrations, with different `links.self` values, at the same company:
-- **Control natures:** in 32 cases the `natures_of_control` differ. For example, one record holds the shareholding and the other the right to appoint directors, or one is an "as firm" or "as trust" capacity. They look like separate notifications for one person that were never combined.
-- **Notifications IDs:** 15 pairs share the ID and 10 have *different* IDs. In 19, one side is missing it. This is why the ID can't be used to identify people.
+**49** cases where the same name + birth month/year has two **separate** current registrations, with different `links.self` values, at the same company:
+- **Control natures:** in 37 cases the `natures_of_control` differ. For example, one record holds the shareholding and the other the right to appoint directors, or one is an "as firm" or "as trust" capacity. They look like separate notifications for one person that were never combined.
+- **Notifications IDs:** 15 pairs share the ID and 13 have *different* IDs. In 21, one side is missing it. This is why the ID can't be used to identify people.
 
 The spec merges these into one person and keeps every control nature (spec section 5).
 
@@ -106,7 +106,7 @@ The spec merges these into one person and keeps every control nature (spec secti
 | Current individual with no date of birth | 15 | Kept; can't be matched across companies, see spec |
 | Current individual with no `natures_of_control` | 10 | Kept; counted |
 | `notified_on` after the snapshot date (2026-12-31) | 1 | Kept and flagged, see spec |
-| Same person, more than one current registration at one company | 44 | Merged into one person, keeping every control nature, see spec |
+| Same person, more than one current registration at one company | 49 | Merged into one person, keeping every control nature, see spec |
 
 ## Statements
 

@@ -48,7 +48,8 @@ class Edge:
 @dataclass
 class CompanyPSCs:
     company_number: str
-    persons: list[dict] = field(default_factory=list)
+    # person identity key (normalise.person_key) -> person; the key lets resolve dedupe
+    persons: dict[tuple, dict] = field(default_factory=dict)
     non_person_controllers: list[dict] = field(default_factory=list)
     edges: list[Edge] = field(default_factory=list)
     unresolved: list[dict] = field(default_factory=list)
@@ -62,7 +63,6 @@ def classify(records: list[Record], snapshot_date: str, quality: Quality) -> dic
         companies.setdefault(rec.company_number, CompanyPSCs(rec.company_number))
     known = set(companies)
 
-    persons: dict[str, dict[tuple, dict]] = {c: {} for c in companies}
     for rec in records:
         d, company = rec.data, companies[rec.company_number]
         kind = d["kind"]
@@ -79,7 +79,7 @@ def classify(records: list[Record], snapshot_date: str, quality: Quality) -> dic
             flags.append("notified_after_snapshot")
 
         if kind in PERSON_KINDS:
-            _add_person(persons[rec.company_number], d, flags, quality)
+            _add_person(company.persons, d, flags, quality)
         elif kind in NON_PERSON_CONTROLLER_KINDS:
             company.non_person_controllers.append(_controller(d, flags))
         elif kind == CORPORATE:
@@ -91,8 +91,6 @@ def classify(records: list[Record], snapshot_date: str, quality: Quality) -> dic
         elif kind == EXEMPTIONS:
             company.exemptions.append({"exemptions": d["exemptions"]})
 
-    for number, by_key in persons.items():
-        companies[number].persons = list(by_key.values())
     return companies
 
 

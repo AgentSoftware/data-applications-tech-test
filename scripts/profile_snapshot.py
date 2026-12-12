@@ -223,7 +223,16 @@ def main(path: str) -> dict:
             continue
         company = norm_company_number(r["company_number"])
         dob = d.get("date_of_birth") or {}
-        key = (" ".join((d.get("name") or "").lower().split()), dob.get("year"), dob.get("month"))
+        # Name without title (spec section 5): forename + middle name + surname.
+        el = d.get("name_elements") or {}
+        name = " ".join(
+            filter(None, (el.get("forename"), el.get("middle_name"), el.get("surname")))
+        )
+        key = (
+            " ".join((name or d.get("name") or "").lower().split()),
+            dob.get("year"),
+            dob.get("month"),
+        )
         by_key[key].add(company)
         if dob.get("year"):  # spec: individuals without a birth date are never merged
             same_company[(company, key)].append(d)

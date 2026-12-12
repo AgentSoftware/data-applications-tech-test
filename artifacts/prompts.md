@@ -67,3 +67,20 @@ Key prompts given to Claude Code, and where I stepped in to correct, reject or r
 - Claude's own first draft counted a repeated record's fixes twice, because it checked for repeats after counting fixes. Claude caught and restructured this before running the tests.
 - One test was wrong rather than the code: a "truncated" record wasn't actually truncated, because the synthetic record was shorter than the cut point.
 - The cross-check surfaced a label mismatch between the profiler and the spec. It was aligned to the spec's `foreign_number_collision`.
+
+## Ownership chains into levels (KAN-11)
+
+**Prompt:** asked Claude Code to start KAN-11.
+
+**What it produced:**
+- `resolve.py`: a breadth-first walk with a visited set, cycle detection using strongly connected components (iterative, so deep chains can't hit Python's recursion limit), each person listed once at their lowest level, and a safety cap.
+- 16 new tests, including the TASK.md Ada/Bo/Cy example, cycles, self-ownership, diamonds and truncation.
+
+**Where I stepped in:**
+- **Output shape.** Claude asked how to show a person who controls the company through two companies at the same level. I asked whether the spec came from TASK.md. It doesn't: TASK.md says "the exact shape of your output is up to you", and Claude admitted it had not marked its own output shape as a proposal. Section 6 is now marked **(default)**. I chose a per-company `via`, so each company's control natures stay with that company.
+- **Titles in names.** While checking the real output, Claude noticed names include titles. Measuring it showed 61 people appearing as both "Mr X" and "X". I chose to build the identity key from `name_elements` without the title. Same-company merges went from 44 to 49, and people found at more than one company from 409 to 450. The profile, spec and tests were all updated, and the pipeline and profiler still agree.
+
+**How the AI's work was checked:**
+- **Cross-check.** On the real sample the resolver agrees with the profiler: maximum depth 22, 137 companies on a cycle, 19 that own themselves, no truncation.
+- **Suspicious result investigated.** No record had more than 4 levels with content, even though chains are 22 deep. Tracing the deepest chain by hand showed it's correct: 22 holding companies with no persons, ending in a "no individual or entity with significant control" statement at level 22.
+- **Mutation check.** Disabling cycle flagging failed 4 tests; disabling the lowest-level dedupe failed 2.
