@@ -154,3 +154,19 @@ Key prompts given to Claude Code, and where I stepped in to correct, reject or r
 **Decision (mine):** match when middle names are compatible (equal, or one missing). Different middle names stay separate.
 
 **Change:** `normalise.identity` + `PersonIndex`, used for both the same-company merge and cross-level de-duplication; spec section 5 and the profile updated; the profiler re-implements the rule independently (grouping, not an index) and agrees (50 same-company merges). A mutation check (strict middle names) fails 4 tests, including the sample cross-check.
+
+## Chart review (KAN-15)
+
+**Prompt:** asked Claude Code to start KAN-15 once `helm` was installed.
+
+**How it worked:**
+- **On a scratch copy,** so the chart under review stayed untouched.
+- **`helm dependency build`** fails as shipped (the repo isn't defined). It pulled the pinned subchart directly rather than adding a repo to my Helm config.
+- **`helm lint`** passes, which proved nothing about the real problems.
+- **`helm template`** rendered the chart, and each claim was checked against the subchart's own `values.yaml` and templates and against what the pipeline reads.
+
+**Checking the ticket's list:** the Jira ticket listed candidate problems, written by the AI at planning time. Each was verified against the render rather than copied across. The review also found a few the list missed: the database is unreachable because of a timeout-less wait loop, the run's output and data-quality report are thrown away (`OUTPUT_DIR` isn't mounted), the subchart's Postgres 13 is end of life, and there's no schedule time zone.
+
+**Evidence labels:** what was seen in the render is marked *verified*. What depends on cluster behaviour (the API rejecting a bool env value, Postgres refusing to start without a password) is marked *expected*, to confirm on kind in KAN-17.
+
+**A slip caught before showing me:** it first wrote "renders 10 resources" when the render had 9.
