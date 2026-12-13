@@ -44,7 +44,9 @@ spec:
               command:
                 - sh
                 - -c
-                - until pg_isready -h {{ $host }} -p {{ .Values.database.port }}; do sleep 2; done
+                # -U: as non-root UID 10001 there's no local user name, and without one libpq gives up
+                # before trying ("no attempt"). pg_isready doesn't log in, so any name works.
+                - until pg_isready -h {{ $host }} -p {{ .Values.database.port }} -U postgres; do sleep 2; done
               securityContext:
                 {{- toYaml .Values.securityContext | nindent 16 }}
               resources:

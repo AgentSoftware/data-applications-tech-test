@@ -196,3 +196,29 @@ Key prompts given to Claude Code, and where I stepped in to correct, reject or r
 - Edge-case renders: a release named `my-postgres`, Postgres disabled with and without `database.host`, no Secret name, and `dryRun: true`.
 
 **Not yet confirmed:** nothing has run on a cluster. That's KAN-17.
+
+## Dockerfile and kind deploy (KAN-17)
+
+**Prompt:** asked Claude Code to start KAN-17 once Docker (Colima), kind and kubectl were installed.
+
+**What it produced:**
+- **`Dockerfile`:** two stages (build the wheel, then a slim runtime). It runs as UID 10001 to match the chart, bakes in the `data/` sample, and uses the `python -m psc_pipeline` entrypoint. psycopg's `binary` extra bundles libpq, which the slim image lacks; locally it uses Homebrew's libpq.
+- **`scripts/kind-deploy.sh`:** a repeatable deploy. It creates the cluster, builds and loads the image, creates the Secret with passwords generated at runtime (never written to disk), runs `helm upgrade --install`, starts the job now rather than waiting for Friday, streams its logs and runs `helm test`.
+
+**Checked before the cluster:** the image was run under the chart's restrictions (`--read-only`, non-root, all capabilities dropped, no new privileges). It produced the same 29,125 records and an "ok" data-quality status as the local run.
+
+**What deploying on kind found:** `helm lint` and `helm template` passed, but two problems introduced by the KAN-16 fixes only showed up on a real cluster:
+1. **`helm install --wait` hung.** The new output volume uses `WaitForFirstConsumer` storage and doesn't bind until the first job runs. Fixed by installing without `--wait` and waiting on the Postgres rollout instead.
+2. **The job sat in `Init:0/1`.** As non-root UID 10001, `pg_isready` had no user name and gave up ("no attempt"). This was diagnosed by reproducing it in a local container (`local user with ID 10001 does not exist`) before changing anything. Fixed with `-U postgres`.
+
+Both are recorded in `REVIEW.md` as problems the fixes introduced, not hidden.
+
+**A misleading exit code:** the background run reported exit code 0 while the job hadn't finished, because the script's output was piped through `grep`. Claude didn't take the exit code at face value and checked the cluster.
+
+**Confirmed on the cluster:**
+- A real lookup uses the primary-key index.
+- `helm test` passes.
+- There are no RBAC bindings and no service-account token, and the pod is non-root and read-only.
+- The data survives a Postgres pod restart.
+- The output files persist.
+- A missing Secret stops the install with a clear message.

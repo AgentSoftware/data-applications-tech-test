@@ -67,6 +67,29 @@ Every finding above has a change. These are the parts of a production-grade char
 | **Passwords containing `'`** | The subchart's init script wraps `USERDB_PASSWORD` in single quotes. Use generated alphanumeric passwords (the README says so). Fixing it means patching the third-party chart. |
 | **Vendoring the Postgres subchart** into our own chart registry | A supply-chain control for production. For the exercise, the version is pinned and `Chart.lock` has the digest. |
 
-## Still to confirm on kind (KAN-17)
+## Problems my fixes introduced (found on kind)
 
-The fixes above were checked with `helm lint --strict` and by reading the `helm template` output, including the edge cases: a release name containing "postgres", Postgres disabled with and without `database.host`, no Secret name, and `dryRun: true`. Until KAN-17, nothing has run on a cluster. That's where #1 (Postgres starts and creates the user), #3 (the API accepts the job) and the non-root, read-only pipeline container get confirmed.
+Deploying showed two problems that `helm lint` and `helm template` couldn't. **I introduced both** with the fixes above:
+
+| # | Problem | How it showed up | What I changed |
+|---|---|---|---|
+| 22 | **`helm install --wait` never finishes.** The new output volume (#14) only binds when a pod first uses it. Storage classes like kind's `standard` (and GKE's defaults) use `WaitForFirstConsumer`, and no pod uses the volume until the first job runs. | The first install timed out: `PVC is not Bound. phase: Pending`. | Install without `--wait`, then wait for the Postgres StatefulSet rollout (`scripts/kind-deploy.sh`). This is documented in the script and the README. |
+| 23 | **The wait for the database never ends as non-root.** Running as UID 10001 (#7) means there's no local user name, so `pg_isready` gives up before connecting ("no attempt"). | The job sat in `Init:0/1` for 10 minutes. Reproduced locally: `psql: error: local user with ID 10001 does not exist`. | `pg_isready … -U postgres` (it doesn't log in, so any name works). The job deadline (#12) meant the stuck run would have failed after an hour rather than hanging for ever. |
+
+## Confirmed on kind (KAN-17)
+
+`scripts/kind-deploy.sh` runs everything on a kind cluster (Kubernetes v1.37.0, via Colima): it creates the cluster, builds and loads the image, creates the Secret with generated passwords, runs `helm upgrade --install`, starts a manual job and runs `helm test`.
+
+| Check | Result |
+|---|---|
+| Postgres starts and creates the pipeline's user (#1) | Running `PostgreSQL 17.12`, with the `psc` user and database created from the Secret |
+| The API accepts the CronJob (#3), in a non-default namespace (#4) | Installed in namespace `psc` |
+| The job waits for Postgres, runs and loads (#2, #5, #10) | `accepting connections`, then 29,125 records loaded in 3.3 s, with data quality `ok`. The same counts as the local run |
+| One lookup answers the endpoint | `09848973` returns levels 0–1 using `Index Scan using company_psc_pkey` |
+| `helm test` (#17) | `Phase: Succeeded`, `company_psc rows: 29125` |
+| No cluster permissions or token (#6) | No RoleBindings or ClusterRoleBindings; `automountServiceAccountToken: false` |
+| Non-root and locked down (#7) | Pod: UID/GID 10001, `runAsNonRoot`, `RuntimeDefault` seccomp. Container: read-only root, no privilege escalation, all capabilities dropped |
+| No credentials in config (#8) | The ConfigMap's `DATABASE_URL` is `postgresql://psc-postgres:5432` |
+| A missing Secret fails the install (#8) | `Secret "psc-pipeline-db" not found in namespace …: create it before installing`, and no release is created |
+| Data survives a Postgres restart (#9) | Deleted the Postgres pod; after it restarted, `count(*)` was still 29,125 |
+| Output survives the pod (#14) | `company_psc.jsonl`, `dq_report.json` and `quarantine.jsonl` are on the output volume, owned by UID 10001 |
