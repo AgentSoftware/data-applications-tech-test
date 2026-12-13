@@ -222,3 +222,17 @@ Both are recorded in `REVIEW.md` as problems the fixes introduced, not hidden.
 - The data survives a Postgres pod restart.
 - The output files persist.
 - A missing Secret stops the install with a clear message.
+
+## README "Running the solution" (KAN-18)
+
+**Prompt:** asked Claude Code to start KAN-18.
+
+**What it produced:** the README section, with exact commands for each part:
+- install, run, and look up a company with `jq` and with Postgres
+- run the tests
+- deploy on kind with one script, then look up a company in the cluster
+- a collapsed by-hand deploy for other clusters
+
+**How it was checked:** Claude followed the README verbatim in a **fresh clone** with a **new venv**, then on a **brand-new kind cluster** (deleted and recreated). The only change was a throwaway database name, so the dev database wasn't touched.
+
+**Error caught:** the README said "115 tests". A fresh clone without Postgres gives 114 passed + 5 skipped (119 in total).

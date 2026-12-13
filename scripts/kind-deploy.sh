@@ -74,4 +74,7 @@ helm test "$RELEASE" -n "$NAMESPACE" --logs
 
 step "done"
 echo "Look up a company:"
-echo "  kubectl -n $NAMESPACE exec ${RELEASE}-postgres-0 -- sh -c 'psql -U \$USERDB_USER -d \$POSTGRES_DB -c \"SELECT jsonb_pretty(payload) FROM company_psc WHERE company_number = '\\''09848973'\\''\"'"
+cat <<EOS
+  kubectl -n $NAMESPACE exec ${RELEASE}-postgres-0 -c postgres -- sh -c \\
+    'psql -U "\$USERDB_USER" -d "\$POSTGRES_DB" -c "SELECT jsonb_pretty(payload) FROM company_psc WHERE company_number = '"'"'09848973'"'"'"'
+EOS
