@@ -1,12 +1,14 @@
 The PSC pipeline is installed.
 
-It runs on the schedule "{{ .Values.schedule }}" and writes its results to PostgreSQL.
+It runs on the schedule "{{ .Values.schedule }}" ({{ .Values.timeZone }}) and loads its results into
+PostgreSQL at {{ include "psc-pipeline.databaseHost" . }}:{{ .Values.database.port }}.
+Credentials come from the Secret "{{ .Values.database.existingSecret }}".
 
-To start a run now:
+To start a run now and follow it:
 
-  kubectl create job --from=cronjob/{{ include "psc-pipeline.fullname" . }} {{ include "psc-pipeline.fullname" . }}-manual
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "psc-pipeline.fullname" . }} {{ include "psc-pipeline.fullname" . }}-manual
+  kubectl -n {{ .Release.Namespace }} logs -f job/{{ include "psc-pipeline.fullname" . }}-manual
 
-To connect to the database:
+When it has finished, check the data was loaded:
 
-  kubectl port-forward svc/postgres 5432:5432
-  psql "postgresql://{{ .Values.postgres.auth.username }}@localhost:5432/{{ .Values.postgres.auth.database }}"
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --logs

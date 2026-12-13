@@ -2,9 +2,12 @@ apiVersion: v2
 name: psc-pipeline
 description: Runs the Persons with Significant Control pipeline every week and deploys PostgreSQL to store the results.
 type: application
-version: 0.1.0
-appVersion: "latest"
+version: 0.2.0
+# The pipeline image tag defaults to this (image.tag overrides it). Bump with each pipeline release.
+appVersion: "0.1.0"
 dependencies:
+  # Before `helm dependency build`, add the repo once:
+  #   helm repo add groundhog2k https://groundhog2k.github.io/helm-charts/
   - name: postgres
     version: 1.1.8
     repository: https://groundhog2k.github.io/helm-charts/

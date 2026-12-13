@@ -1,17 +1,17 @@
-{{- if .Values.persistence.enabled }}
+{{- if .Values.output.persistence.enabled }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "psc-pipeline.fullname" . }}-data
+  name: {{ include "psc-pipeline.fullname" . }}-output
   labels:
     {{- include "psc-pipeline.labels" . | nindent 4 }}
 spec:
   accessModes:
-    {{- toYaml .Values.persistence.accessModes | nindent 4 }}
+    {{- toYaml .Values.output.persistence.accessModes | nindent 4 }}
   resources:
     requests:
-      storage: {{ .Values.persistence.size }}
-  {{- if .Values.persistence.storageClass }}
-  storageClassName: {{ .Values.persistence.storageClass }}
+      storage: {{ .Values.output.persistence.size }}
+  {{- if .Values.output.persistence.storageClass }}
+  storageClassName: {{ .Values.output.persistence.storageClass }}
   {{- end }}
 {{- end }}

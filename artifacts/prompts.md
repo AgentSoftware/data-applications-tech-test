@@ -170,3 +170,29 @@ Key prompts given to Claude Code, and where I stepped in to correct, reject or r
 **Evidence labels:** what was seen in the render is marked *verified*. What depends on cluster behaviour (the API rejecting a bool env value, Postgres refusing to start without a password) is marked *expected*, to confirm on kind in KAN-17.
 
 **A slip caught before showing me:** it first wrote "renders 10 resources" when the render had 9.
+
+## Chart fixes (KAN-16)
+
+**Prompt:** asked Claude Code to start KAN-16.
+
+**Decisions I made:**
+- **Bake the `data/` sample into the image** rather than keep a download step. Before choosing, I asked what the original chart's zip was: it's the real 15 GB Companies House file, not test data.
+- **One existing Secret for credentials,** never in values.
+- **Fix all the medium and low findings.**
+- **Postgres 17.** I asked whether 13 came from the brief; it didn't (it was the subchart's default).
+
+**Checked before designing, rather than assumed:**
+- The subchart's real value keys and init script: the user owns the database, so it can create tables on Postgres 15+.
+- The pipeline's peak memory on the sample: 470 MB, which sets the requests and limits.
+- That libpq fills `PGUSER`/`PGPASSWORD`/`PGDATABASE` into a credential-free URL.
+
+**AI output corrected:**
+- **A checksum annotation:** Claude added a `checksum/config` pod annotation, a Deployment pattern that does nothing for a CronJob, with a misleading comment. It spotted this itself when reviewing the render and removed it.
+- **A broken table:** a scripted edit merged two cells in every `REVIEW.md` row (`||`). It was caught by a cell-count check.
+
+**How it was checked:**
+- `helm lint --strict`.
+- `helm template`, reviewed by hand.
+- Edge-case renders: a release named `my-postgres`, Postgres disabled with and without `database.host`, no Secret name, and `dryRun: true`.
+
+**Not yet confirmed:** nothing has run on a cluster. That's KAN-17.

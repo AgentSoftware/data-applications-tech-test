@@ -1,0 +1,42 @@
+{{- $secret := include "psc-pipeline.databaseSecret" . }}
+# `helm test <release>`: passes when the pipeline has loaded company_psc and one lookup answers.
+# Run it after the first job has finished (see NOTES.txt).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ include "psc-pipeline.fullname" . }}-test-data-loaded"
+  labels:
+    {{- include "psc-pipeline.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    {{- toYaml .Values.podSecurityContext | nindent 4 }}
+  containers:
+    - name: psql
+      image: {{ .Values.database.waitImage | quote }}
+      command:
+        - sh
+        - -c
+        - |
+          set -e
+          n=$(psql -tAc "SELECT count(*) FROM company_psc")
+          echo "company_psc rows: $n"
+          test "$n" -gt 0
+          psql -tAc "SELECT company_number, jsonb_array_length(payload->'levels') AS levels FROM company_psc LIMIT 1"
+      env:
+        - name: PGHOST
+          value: {{ include "psc-pipeline.databaseHost" . | quote }}
+        - name: PGPORT
+          value: {{ .Values.database.port | quote }}
+        - name: PGDATABASE
+          valueFrom: {secretKeyRef: {name: {{ $secret }}, key: POSTGRES_DB}}
+        - name: PGUSER
+          valueFrom: {secretKeyRef: {name: {{ $secret }}, key: USERDB_USER}}
+        - name: PGPASSWORD
+          valueFrom: {secretKeyRef: {name: {{ $secret }}, key: USERDB_PASSWORD}}
+      securityContext:
+        {{- toYaml .Values.securityContext | nindent 8 }}

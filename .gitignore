@@ -15,3 +15,6 @@ build/
 
 # Pipeline outputs
 output/
+
+# Helm dependencies (built with `helm dependency build`)
+kubernetes/helm/psc-pipeline/charts/
