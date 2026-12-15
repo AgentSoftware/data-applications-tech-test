@@ -1,43 +1,69 @@
 # Default values for psc-pipeline.
 # The chart runs the PSC pipeline as a weekly CronJob and deploys PostgreSQL to store the results.
+#
+# Before installing, create the database Secret (see the README, "Running the solution"):
+#   kubectl create secret generic psc-pipeline-db \
+#     --from-literal=POSTGRES_PASSWORD=<superuser-password> \
+#     --from-literal=POSTGRES_DB=psc \
+#     --from-literal=USERDB_USER=psc \
+#     --from-literal=USERDB_PASSWORD=<pipeline-password>
 
 nameOverride: ""
 fullnameOverride: ""
 
 image:
-  # -- The pipeline image. Build it from the root of the repository.
+  # -- The pipeline image, built from the Dockerfile at the root of the repository.
   repository: psc-pipeline
-  tag: latest
-  pullPolicy: Always
+  # -- Defaults to the chart's appVersion. Never "latest": you must be able to tell which code
+  # produced a week's data.
+  tag: ""
+  # -- IfNotPresent, so an image loaded into kind with `kind load docker-image` is used.
+  pullPolicy: IfNotPresent
 
 # -- Secrets for a private image registry.
 imagePullSecrets: []
 
-# -- Runs every Friday at midnight, after Companies House publishes the new snapshot.
+# -- Every Friday at midnight. Companies House publishes the snapshot on Thursday.
 schedule: "0 0 * * 5"
+timeZone: "Etc/UTC"
 
 pipeline:
-  command: ["python", "-m", "psc_pipeline"]
-  args:
-    - --input
-    - /data/persons-with-significant-control-snapshot-2026-10-29.txt
-  # -- Set to true to check the data without writing to the database.
+  # -- The snapshot to process. The sample from data/ is baked into the image (see Dockerfile).
+  # In production this would be the week's snapshot in GCS (see NOTES.md).
+  inputPath: /app/data/persons-with-significant-control-snapshot-2026-10-29-sample.txt.gz
+  # -- Where the JSONL output, data-quality report and quarantine file are written. Mounted
+  # from the output volume below, so they survive the pod.
+  outputDir: /output
+  # -- Set to true to check the data and write the report without loading the database.
   dryRun: false
   # -- Log level for the pipeline: DEBUG, INFO, WARNING or ERROR.
   logLevel: INFO
-  # -- The Companies House snapshot to download before each run.
-  sourceUrl: https://download.companieshouse.gov.uk/persons-with-significant-control-snapshot-2026-10-29.zip
 
 job:
-  # -- Retry up to 10 times, so that a temporary failure does not stop the weekly load.
-  backoffLimit: 10
-  concurrencyPolicy: Allow
-  # -- How many finished jobs Kubernetes keeps.
+  # -- Never run two loads at once.
+  concurrencyPolicy: Forbid
+  # -- One retry for a transient failure. A data problem won't fix itself on retry.
+  backoffLimit: 1
+  # -- Fail a run that takes longer than this (seconds), including waiting for the database.
+  activeDeadlineSeconds: 3600
+  # -- How many finished jobs Kubernetes keeps, for their logs.
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
 
+database:
+  # -- Existing Secret with POSTGRES_DB, USERDB_USER and USERDB_PASSWORD (the pipeline's login)
+  # and POSTGRES_PASSWORD (superuser, used by Postgres itself). Must match
+  # postgres.settings.existingSecret and postgres.userDatabase.existingSecret below.
+  existingSecret: psc-pipeline-db
+  # -- Database host. Empty means the Postgres deployed by this chart.
+  host: ""
+  port: 5432
+  # -- Image for the wait-for-database init container (needs pg_isready). Same as the database.
+  waitImage: docker.io/postgres:17
+
 serviceAccount:
-  # -- Create a service account for the pipeline.
+  # -- Create a service account for the pipeline. It has no RBAC permissions: the pipeline
+  # never calls the Kubernetes API.
   create: true
   annotations: {}
   # -- The name of the service account. If not set and create is true, a name is generated from the fullname.
@@ -45,54 +71,37 @@ serviceAccount:
 
 podAnnotations: {}
 
-podSecurityContext: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  # -- Lets the non-root user write to the output volume.
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
 
 securityContext:
-  # -- The pipeline needs these permissions to write the snapshot to the data volume.
-  privileged: true
-  runAsUser: 0
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
 
-resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
+# -- Sized from a measured run on the sample: 470 MB peak memory, under 3 s.
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 1Gi
 
-persistence:
-  enabled: true
-  accessModes:
-    - ReadWriteOnce
-  size: 50Gi
-  storageClass: ""
-
-replicaCount: 1
-
-service:
-  type: ClusterIP
-  port: 80
-
-ingress:
-  enabled: false
-  className: ""
-  annotations: {}
-  hosts:
-    - host: chart-example.local
-      paths:
-        - path: /
-          pathType: ImplementationSpecific
-  tls: []
-
-autoscaling:
-  enabled: false
-  minReplicas: 1
-  maxReplicas: 100
-  targetCPUUtilizationPercentage: 80
+# -- Volume for the pipeline's output (JSONL, data-quality report, quarantine).
+output:
+  persistence:
+    enabled: true
+    accessModes:
+      - ReadWriteOnce
+    size: 1Gi
+    storageClass: ""
 
 nodeSelector: {}
 
@@ -101,14 +110,24 @@ tolerations: []
 affinity: {}
 
 postgres:
-  # -- Deploy PostgreSQL as part of this chart.
+  # -- Deploy PostgreSQL as part of this chart. If false, set database.host.
   enabled: true
-  auth:
-    postgresPassword: postgres
-    username: psc
-    password: psc-password-123
-    database: psc
-  primary:
-    persistence:
-      # -- The pipeline rebuilds the tables on every run, so the database does not need a volume.
-      enabled: false
+  image:
+    # -- Postgres 17 (the subchart default, 13, is end of life). 18 moves the data directory
+    # this subchart mounts, so it would need more overrides.
+    tag: "17"
+  settings:
+    # -- Same Secret as database.existingSecret: superuser password from POSTGRES_PASSWORD.
+    existingSecret: psc-pipeline-db
+  userDatabase:
+    # -- Same Secret: creates the database and the pipeline's user on first start.
+    existingSecret: psc-pipeline-db
+    name:
+      secretKey: POSTGRES_DB
+    user:
+      secretKey: USERDB_USER
+    password:
+      secretKey: USERDB_PASSWORD
+  storage:
+    # -- Keep the database on a volume: the API reads it between weekly runs.
+    requestedSize: 2Gi

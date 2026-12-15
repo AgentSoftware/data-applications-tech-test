@@ -1,3 +1,5 @@
+{{- $secret := include "psc-pipeline.databaseSecret" . }}
+{{- $host := include "psc-pipeline.databaseHost" . }}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -6,12 +8,16 @@ metadata:
     {{- include "psc-pipeline.labels" . | nindent 4 }}
 spec:
   schedule: {{ .Values.schedule | quote }}
+  {{- with .Values.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
   concurrencyPolicy: {{ .Values.job.concurrencyPolicy }}
   successfulJobsHistoryLimit: {{ .Values.job.successfulJobsHistoryLimit }}
   failedJobsHistoryLimit: {{ .Values.job.failedJobsHistoryLimit }}
   jobTemplate:
     spec:
       backoffLimit: {{ .Values.job.backoffLimit }}
+      activeDeadlineSeconds: {{ .Values.job.activeDeadlineSeconds }}
       template:
         metadata:
           {{- with .Values.podAnnotations }}
@@ -22,7 +28,9 @@ spec:
             {{- include "psc-pipeline.labels" . | nindent 12 }}
         spec:
           serviceAccountName: {{ include "psc-pipeline.serviceAccountName" . }}
-          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          # Never: each retry is a fresh pod, so a failed attempt's logs are kept.
+          restartPolicy: Never
           {{- with .Values.imagePullSecrets }}
           imagePullSecrets:
             {{- toYaml . | nindent 12 }}
@@ -30,49 +38,67 @@ spec:
           securityContext:
             {{- toYaml .Values.podSecurityContext | nindent 12 }}
           initContainers:
-            # Download and unzip the latest snapshot before the pipeline starts.
-            - name: download-snapshot
-              image: busybox:latest
+            # Wait until PostgreSQL accepts connections. Bounded by the job's activeDeadlineSeconds.
+            - name: wait-for-database
+              image: {{ .Values.database.waitImage | quote }}
               command:
                 - sh
                 - -c
-                - >-
-                  wget -O /data/snapshot.zip {{ .Values.pipeline.sourceUrl }} &&
-                  unzip /data/snapshot.zip -d /data
-              volumeMounts:
-                - name: data
-                  mountPath: /data
-            # Wait until PostgreSQL accepts connections before the pipeline starts.
-            - name: wait-for-postgres
-              image: busybox:latest
-              command: ["sh", "-c", "until nc -z postgres 5432; do echo waiting for postgres; sleep 2; done"]
+                # -U: as non-root UID 10001 there's no local user name, and without one libpq gives up
+                # before trying ("no attempt"). pg_isready doesn't log in, so any name works.
+                - until pg_isready -h {{ $host }} -p {{ .Values.database.port }} -U postgres; do sleep 2; done
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
           containers:
             - name: pipeline
-              image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
               imagePullPolicy: {{ .Values.image.pullPolicy }}
-              command: {{ toJson .Values.pipeline.command }}
-              args: {{ toJson .Values.pipeline.args }}
+              # The image's entrypoint is `python -m psc_pipeline`; it's configured by env vars.
               envFrom:
                 - configMapRef:
                     name: {{ include "psc-pipeline.fullname" . }}-config
               env:
-                - name: PSC_DRY_RUN
-                  value: {{ .Values.pipeline.dryRun }}
+                - name: PGDATABASE
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $secret }}
+                      key: POSTGRES_DB
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $secret }}
+                      key: USERDB_USER
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $secret }}
+                      key: USERDB_PASSWORD
               securityContext:
                 {{- toYaml .Values.securityContext | nindent 16 }}
               resources:
                 {{- toYaml .Values.resources | nindent 16 }}
               volumeMounts:
-                - name: data
-                  mountPath: /data
+                - name: output
+                  mountPath: {{ .Values.pipeline.outputDir }}
+                # readOnlyRootFilesystem: give Python a writable /tmp.
+                - name: tmp
+                  mountPath: /tmp
           volumes:
-            - name: data
-              {{- if .Values.persistence.enabled }}
+            - name: output
+              {{- if .Values.output.persistence.enabled }}
               persistentVolumeClaim:
-                claimName: {{ include "psc-pipeline.fullname" . }}-data
+                claimName: {{ include "psc-pipeline.fullname" . }}-output
               {{- else }}
               emptyDir: {}
               {{- end }}
+            - name: tmp
+              emptyDir: {}
           {{- with .Values.nodeSelector }}
           nodeSelector:
             {{- toYaml . | nindent 12 }}

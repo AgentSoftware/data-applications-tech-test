@@ -1,0 +1,235 @@
+{
+  "input": "data/persons-with-significant-control-snapshot-2026-10-29-sample.txt.gz",
+  "snapshot_date": "2026-10-29",
+  "lines": 48154,
+  "invalid_json": [
+    {
+      "line": 1144,
+      "length": 840,
+      "error": "Expecting ',' delimiter",
+      "pos": 840
+    },
+    {
+      "line": 27119,
+      "length": 1142,
+      "error": "Invalid control character at",
+      "pos": 1141
+    },
+    {
+      "line": 41356,
+      "length": 1172,
+      "error": "Invalid control character at",
+      "pos": 1171
+    }
+  ],
+  "trailer": {
+    "kind": "totals#persons-of-significant-control-snapshot",
+    "persons_of_significant_control_count": 44726,
+    "statements_count": 2935,
+    "exemptions_count": 16,
+    "generated_at": "2026-10-29T07:08:01Z"
+  },
+  "unique_records_by_kind": {
+    "individual-person-with-significant-control": 32791,
+    "corporate-entity-person-with-significant-control": 11680,
+    "persons-with-significant-control-statement": 2935,
+    "legal-person-person-with-significant-control": 105,
+    "individual-beneficial-owner": 63,
+    "corporate-entity-beneficial-owner": 47,
+    "super-secure-person-with-significant-control": 37,
+    "exemptions": 16
+  },
+  "duplicates_dropped_by_kind": {
+    "individual-person-with-significant-control": 308,
+    "corporate-entity-person-with-significant-control": 123,
+    "persons-with-significant-control-statement": 41,
+    "individual-beneficial-owner": 2,
+    "super-secure-person-with-significant-control": 1,
+    "legal-person-person-with-significant-control": 1
+  },
+  "company_number_shapes": {
+    "99999999": 41928,
+    "AA999999": 5030,
+    "9999999": 174,
+    "99999999  ": 165,
+    " 99999999": 161,
+    "99999999 ": 146,
+    "aa999999": 49,
+    "999999": 6,
+    "AA999999  ": 6,
+    "AA999999 ": 4,
+    " AA999999": 3,
+    "A9999999": 1,
+    "99999": 1
+  },
+  "companies_raw": 29581,
+  "companies_normalised": 29125,
+  "company_numbers_changed_by_normalisation": 715,
+  "reconciliation": {
+    "trailer_psc_count": 44726,
+    "unique_psc_records": 44723,
+    "invalid_json_lines": 3,
+    "trailer_statements_count": 2935,
+    "unique_statements": 2935,
+    "trailer_exemptions_count": 16,
+    "unique_exemptions": 16
+  },
+  "current_by_kind": {
+    "individual-person-with-significant-control": 25568,
+    "corporate-entity-person-with-significant-control": 8637,
+    "persons-with-significant-control-statement": 1539,
+    "legal-person-person-with-significant-control": 64,
+    "individual-beneficial-owner": 55,
+    "corporate-entity-beneficial-owner": 36,
+    "super-secure-person-with-significant-control": 33,
+    "exemptions": 16
+  },
+  "ceased_by_kind": {
+    "individual-person-with-significant-control": 7223,
+    "corporate-entity-person-with-significant-control": 3043,
+    "persons-with-significant-control-statement": 1396,
+    "legal-person-person-with-significant-control": 41,
+    "corporate-entity-beneficial-owner": 11,
+    "individual-beneficial-owner": 8,
+    "super-secure-person-with-significant-control": 4
+  },
+  "current_corporate_psc_resolution": {
+    "followable": 7890,
+    "foreign_registration": 300,
+    "no_registration_number": 236,
+    "not_in_snapshot": 180,
+    "foreign_number_collision": 30,
+    "followable_on_number_only": 1
+  },
+  "registration_number_shapes_top": {
+    "99999999": 6030,
+    "9999999": 1041,
+    "Aa999999": 864,
+    "<none>": 236,
+    "999999": 159,
+    "99999": 57,
+    "Aaa-999.999.999": 31,
+    "A999999": 25,
+    "999999999": 20,
+    "99-9999999": 16,
+    "999999-9999": 12,
+    "Aa99999": 12,
+    "9999999999": 7,
+    "A99999999": 7,
+    "9999999999999": 6
+  },
+  "foreign_number_collision_examples": [
+    {
+      "company": "06409662",
+      "registration_number": "2923466",
+      "country_registered": "Delaware",
+      "place_registered": "Delaware"
+    },
+    {
+      "company": "13613375",
+      "registration_number": "7213325",
+      "country_registered": "United States",
+      "place_registered": "State Of Delaware, Secretary Of State, Division Of Corporations"
+    },
+    {
+      "company": "08657873",
+      "registration_number": "2923466",
+      "country_registered": "Delaware",
+      "place_registered": "Delaware"
+    },
+    {
+      "company": "04388106",
+      "registration_number": "3301972",
+      "country_registered": "United States",
+      "place_registered": "Delaware, Usa"
+    },
+    {
+      "company": "07104164",
+      "registration_number": "5033586",
+      "country_registered": "Nevada",
+      "place_registered": "Nevada"
+    },
+    {
+      "company": "07095980",
+      "registration_number": "2143943",
+      "country_registered": "Delaware, Usa",
+      "place_registered": "State Of Delaware, Division Of Corporations"
+    },
+    {
+      "company": "11670801",
+      "registration_number": "2923466",
+      "country_registered": "Delaware",
+      "place_registered": "Delaware"
+    },
+    {
+      "company": "07569857",
+      "registration_number": "4692585",
+      "country_registered": "United States",
+      "place_registered": "Delaware, Usa"
+    },
+    {
+      "company": "09042556",
+      "registration_number": "2923466",
+      "country_registered": "United States",
+      "place_registered": "Delaware"
+    },
+    {
+      "company": "04816192",
+      "registration_number": "55569",
+      "country_registered": "New York",
+      "place_registered": "New York Stock Exchange"
+    }
+  ],
+  "graph": {
+    "companies_with_followable_corporate_psc": 7208,
+    "max_levels_above_company_histogram": {
+      "0": 14,
+      "1": 2723,
+      "2": 1367,
+      "3": 828,
+      "4": 542,
+      "5": 381,
+      "6": 301,
+      "7": 237,
+      "8": 226,
+      "9": 135,
+      "10": 113,
+      "11": 70,
+      "12": 55,
+      "13": 54,
+      "14": 33,
+      "15": 21,
+      "16": 31,
+      "17": 32,
+      "18": 21,
+      "19": 12,
+      "20": 4,
+      "21": 7,
+      "22": 1
+    },
+    "companies_in_a_cycle": 137,
+    "self_owning_companies": 19
+  },
+  "person_identity": {
+    "name_dob_keys": 24940,
+    "blank_middle_name_ambiguous": 0,
+    "name_dob_keys_at_more_than_one_company": 470,
+    "notification_ids_at_more_than_one_company": 196,
+    "same_person_multiple_registrations_at_one_company": {
+      "groups": 50,
+      "notification_id_same": 15,
+      "notification_id_different": 13,
+      "notification_id_missing_on_one": 22,
+      "natures_of_control_differ": 38
+    }
+  },
+  "warnings": {
+    "repeated_identical_record": 476,
+    "ceased_before_notified": 107,
+    "same_person_multiple_registrations": 50,
+    "current_individual_missing_dob": 15,
+    "current_individual_missing_natures_of_control": 10,
+    "ceased_on_datetime_format": 4,
+    "notified_after_snapshot": 1
+  }
+}

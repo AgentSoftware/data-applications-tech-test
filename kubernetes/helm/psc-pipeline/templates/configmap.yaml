@@ -2,10 +2,14 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "psc-pipeline.fullname" . }}-config
-  namespace: default
   labels:
     {{- include "psc-pipeline.labels" . | nindent 4 }}
 data:
-  # Settings that the pipeline reads as environment variables.
-  DATABASE_URL: {{ include "psc-pipeline.databaseUrl" . | quote }}
+  # Settings the pipeline reads as environment variables (src/psc_pipeline/cli.py). No credentials:
+  # the user, password and database name come from the Secret as PGUSER, PGPASSWORD and PGDATABASE,
+  # which libpq adds to this URL.
+  INPUT_PATH: {{ .Values.pipeline.inputPath | quote }}
+  OUTPUT_DIR: {{ .Values.pipeline.outputDir | quote }}
   LOG_LEVEL: {{ .Values.pipeline.logLevel | quote }}
+  PSC_DRY_RUN: {{ .Values.pipeline.dryRun | toString | quote }}
+  DATABASE_URL: {{ printf "postgresql://%s:%v" (include "psc-pipeline.databaseHost" .) .Values.database.port | quote }}
