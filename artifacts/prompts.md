@@ -236,3 +236,16 @@ Both are recorded in `REVIEW.md` as problems the fixes introduced, not hidden.
 **How it was checked:** Claude followed the README verbatim in a **fresh clone** with a **new venv**, then on a **brand-new kind cluster** (deleted and recreated). The only change was a throwaway database name, so the dev database wasn't touched.
 
 **Error caught:** the README said "115 tests". A fresh clone without Postgres gives 114 passed + 5 skipped (119 in total).
+
+## NOTES.md and final checks (KAN-19, KAN-20)
+
+**NOTES.md:** written by me. During each ticket Claude suggested points for it in chat only (`CLAUDE.md` forbids it from writing the file). When I'd written it, I asked Claude to **check it for accuracy** against the code, the data-quality report, `REVIEW.md` and this log. It edited nothing and listed what was wrong, which I fixed myself:
+- **One claim was wrong:** I'd written that `helm lint` highlighted the chart's blocking problems. It passed and caught none of them; they were found by reading the rendered templates.
+- **Imprecise:** "no depth cap" (there is a safety cap of 50, not a depth limit), "over 20 responses" (exactly 20), the mutation checks (five were run, not two), and a hand trace described as one chain when there were two traces (a chain and a cycle).
+- To check "115 tests had missed it", Claude ran the tests at the commit before the fix: 115 (110 passed, 5 skipped), so that one stood.
+
+**Secrets check (KAN-20):** every file and every commit on the branch since upstream `main` was searched for passwords, tokens, keys and personal details:
+- The only password strings are the original chart's, quoted in `REVIEW.md` finding #8 to show why they had to go.
+- `values.yaml` holds only Secret key names, the README uses placeholders, and `scripts/kind-deploy.sh` generates passwords at run time without writing them to disk.
+
+**Final state:** 119 tests pass with Postgres; `ruff check`, `ruff format --check` and `helm lint --strict` are clean.
