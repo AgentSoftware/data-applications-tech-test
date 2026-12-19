@@ -1,0 +1,259 @@
+"""Materialise the supplied PSC snapshot as one JSON document per company."""
+
+import argparse
+import gzip
+import json
+import re
+from collections import Counter, defaultdict, deque
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+SNAPSHOT = Path(
+    "data/persons-with-significant-control-snapshot-2026-10-29-sample.txt.gz"
+)
+PERSON = "individual-person-with-significant-control"
+CORPORATE = "corporate-entity-person-with-significant-control"
+STATEMENT = "persons-with-significant-control-statement"
+TOTALS = "totals#persons-of-significant-control-snapshot"
+UK = {
+    "england",
+    "wales",
+    "england and wales",
+    "england & wales",
+    "scotland",
+    "northern ireland",
+    "uk",
+    "united kingdom",
+    "gbr",
+    "great britain",
+    "united kingdom (england and wales)",
+    "united kingdom (scotland)",
+}
+
+
+@dataclass
+class Company:
+    people: dict[str, str] = field(default_factory=dict)
+    owners: set[str] = field(default_factory=set)
+    gaps: set[str] = field(default_factory=set)
+
+
+def number(raw):
+    if not isinstance(raw, str):
+        return None
+    value = raw.strip().upper()
+    if re.fullmatch("[0-9]{1,8}", value):
+        return value.zfill(8)
+    if re.fullmatch("[A-Z]{1,2}[0-9]{6,7}", value) and len(value) == 8:
+        return value
+    return None
+
+
+def read_snapshot(path, stats):
+    records = {}
+    totals = None
+    counts = Counter()
+    bad_lines = []
+    with gzip.open(path, "rb") as source:
+        for line, raw in enumerate(source, 1):
+            stats["lines"] += 1
+            if totals is not None:
+                raise ValueError("Data after totals")
+            try:
+                row = json.loads(raw)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                bad_lines.append(line)
+                continue
+            data = row["data"]
+            kind = data["kind"]
+            if kind == TOTALS:
+                totals = data
+                continue
+            company = number(row["company_number"])
+            link = data["links"]["self"]
+            if not company or not link.startswith(f"/company/{company}/"):
+                raise ValueError(f"Invalid company or inconsistent link on line {line}")
+            if company != row["company_number"]:
+                stats["fixed_company"] += 1
+            if link in records:
+                if records[link] != (company, data):
+                    raise ValueError(f"Conflicting registration on line {line}")
+                stats["duplicates"] += 1
+                continue
+            records[link] = (company, data)
+            counts[kind] += 1
+
+    stats["malformed"] = len(bad_lines)
+    if bad_lines:
+        print(json.dumps({"malformed_lines": bad_lines[:20]}))
+    if not totals or not records:
+        raise ValueError("Missing totals or empty snapshot")
+    expected = (
+        totals["persons_of_significant_control_count"],
+        totals["statements_count"],
+        totals["exemptions_count"],
+    )
+    actual = (
+        len(records) - counts[STATEMENT] - counts["exemptions"],
+        counts[STATEMENT],
+        counts["exemptions"],
+    )
+    print(
+        json.dumps(
+            {"expected_psc_statement_exemption": expected, "unique_valid": actual}
+        )
+    )
+    if (
+        any(a > e for a, e in zip(actual, expected))
+        or sum(expected) - len(records) != len(bad_lines)
+        or len(bad_lines) > sum(expected) * 0.001
+    ):
+        raise ValueError("Unreconciled totals or more than 0.1% malformed")
+    return date.fromisoformat(totals["generated_at"][:10]), records
+
+
+def parse_date(value, stats):
+    if value.endswith("T00:00:00Z"):
+        stats["fixed_timestamp"] += 1
+        value = value[:10]
+    return date.fromisoformat(value)
+
+
+def classify(node, data, link, as_of, stats):
+    kind = data["kind"]
+    if kind in {STATEMENT, "exemptions"}:
+        return kind
+    if data.get("ceased") is True:
+        return "ceased"
+    try:
+        if "ceased_on" in data:
+            end = parse_date(data["ceased_on"], stats)
+            if end <= as_of:
+                if "notified_on" in data and end < parse_date(
+                    data["notified_on"], stats
+                ):
+                    stats["ceased_before_notification"] += 1
+                return "ceased"
+        if "notified_on" in data and parse_date(data["notified_on"], stats) > as_of:
+            return "future"
+    except (AttributeError, ValueError, TypeError):
+        return "invalid_date"
+    if kind not in (PERSON, CORPORATE):
+        return "excluded_" + kind
+    if "notified_on" not in data:
+        return "missing_notification"
+    if kind == PERSON:
+        name = data.get("name")
+        if (
+            not isinstance(name, str)
+            or not any(c.isalpha() for c in name)
+            or "\x00" in name
+        ):
+            return "invalid_name"
+        node.people[link] = name.strip()
+        return "person"
+    identity = data.get("identification") or {}
+    raw = identity.get("registration_number")
+    owner = number(raw)
+    if not owner:
+        return "missing_or_invalid_registration"
+    if str(identity.get("country_registered", "")).strip().casefold() not in UK:
+        return "foreign_or_uncertain_register"
+    if owner != raw:
+        stats["fixed_registration"] += 1
+    node.owners.add(owner)
+    return "corporate"
+
+
+def build_graph(records, as_of, stats):
+    graph = defaultdict(Company)
+    for link, (company, data) in records.items():
+        node = graph[company]
+        reason = classify(node, data, link, as_of, stats)
+        stats[reason] += 1
+        if reason not in {
+            "person",
+            "corporate",
+            "ceased",
+            "future",
+            STATEMENT,
+            "exemptions",
+        }:
+            node.gaps.add(reason)
+    for node in graph.values():
+        missing = {key for key in node.owners if key not in graph}
+        if missing:
+            stats["missing_target"] += len(missing)
+            node.gaps.add("missing_target")
+            node.owners -= missing
+    if not stats["person"]:
+        raise ValueError("No current people found")
+    return graph
+
+
+def lookup(graph, root, as_of, stats):
+    levels = defaultdict(list)
+    gaps = set()
+    seen = {root}
+    queue = deque([(root, 0)])
+    while queue:
+        company, level = queue.popleft()
+        node = graph[company]
+        gaps.update(node.gaps)
+        for ref, name in sorted(node.people.items()):
+            levels[str(level)].append({"name": name, "registration": ref})
+        for owner in sorted(node.owners):
+            if owner in seen:
+                stats["revisited_edges"] += 1
+                continue
+            seen.add(owner)
+            queue.append((owner, level + 1))
+    return {
+        "as_of": as_of.isoformat(),
+        "levels": dict(levels),
+        "warnings": sorted(gaps),
+    }
+
+
+def run(path):
+    stats = Counter()
+    as_of, records = read_snapshot(path, stats)
+    graph = build_graph(records, as_of, stats)
+    del records
+    docs = {key: lookup(graph, key, as_of, stats) for key in graph}
+    stats["companies"] = len(docs)
+    stats["with_warnings"] = sum(bool(d["warnings"]) for d in docs.values())
+    stats["without_people"] = sum(not d["levels"] for d in docs.values())
+    print(json.dumps(stats, sort_keys=True))
+    return docs
+
+
+def publish(docs):
+    import psycopg
+    from psycopg.types.json import Jsonb
+
+    with psycopg.connect(connect_timeout=10) as db:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS psc (company_number text PRIMARY KEY, response jsonb NOT NULL)"
+        )
+        db.execute("LOCK TABLE psc IN SHARE ROW EXCLUSIVE MODE")
+        db.execute("DELETE FROM psc")
+        with db.cursor().copy("COPY psc (company_number, response) FROM STDIN") as copy:
+            for company, response in docs.items():
+                copy.write_row((company, Jsonb(response)))
+    print(json.dumps({"published": len(docs)}))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", type=Path, default=SNAPSHOT)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Validate and compute without writing to Postgres",
+    )
+    args = parser.parse_args()
+    documents = run(args.input)
+    if not args.check:
+        publish(documents)
