@@ -1,12 +1,5 @@
-The PSC pipeline is installed.
-
-It runs on the schedule "{{ .Values.schedule }}" and writes its results to PostgreSQL.
-
-To start a run now:
-
-  kubectl create job --from=cronjob/{{ include "psc-pipeline.fullname" . }} {{ include "psc-pipeline.fullname" . }}-manual
-
-To connect to the database:
-
-  kubectl port-forward svc/postgres 5432:5432
-  psql "postgresql://{{ .Values.postgres.auth.username }}@localhost:5432/{{ .Values.postgres.auth.database }}"
+Weekly schedule in UTC: {{ .Values.schedule }}
+Run now:
+  kubectl -n {{ .Release.Namespace }} create job --from=cronjob/{{ include "psc-pipeline.fullname" . }} run-$(date +%s)
+Forward PostgreSQL:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "postgres.fullname" .Subcharts.postgres }} 5432:{{ .Values.postgres.service.port }}
