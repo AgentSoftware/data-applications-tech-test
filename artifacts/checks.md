@@ -41,3 +41,7 @@ Candidate selected B, keep valid results and flag damaged records. All three dam
 ## Malformed record limits
 
 The candidate chose both limits and raised the need to notify engineers so they can investigate with the source provider. For reconciled data, finish the report and emit a structured event before deciding whether to publish. The supplied sample produced a warning (3 out of 47,677). Overriding the count limit to 2 produced an error after all 29,127 companies were processed. Tested equality and independent breaches of both limits. All 19 tests passed. External notification delivery is outside the sample deployment.
+
+## UK registration labels
+
+Candidate request: “standardise the known UK variations and flag anything ambiguous for investigation.” Compared against 53fb261. The expanded allowlist added 18 corporate relationships and 24 registration appearances across 16 companies, including 11 previously empty results. No previous placements disappeared. 204 corporate records with usable numbers still had foreign or uncertain registers. All 21 tests passed, including UK variants, spelling errors, foreign number collisions and the real links for 14681724 and NI027153.

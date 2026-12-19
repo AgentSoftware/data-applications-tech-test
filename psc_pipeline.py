@@ -33,19 +33,28 @@ INFORMATIONAL_STATEMENTS = {
     "somebody-has-become-or-ceased-to-be-a-beneficial-owner",
 }
 TOTALS = "totals#persons-of-significant-control-snapshot"
-UK = {
+UK_COUNTRY_LABELS = {
     "england",
     "wales",
     "england and wales",
-    "england & wales",
+    "england wales",
+    "england/wales",
     "scotland",
     "northern ireland",
     "uk",
+    "u.k.",
+    "u.k",
+    "gb-eng",
+    "gb-nir",
+    "uk-nir",
     "united kingdom",
     "gbr",
     "great britain",
     "united kingdom (england and wales)",
+    "united kingdom - england and wales",
     "united kingdom (scotland)",
+    "scotland united kingdom",
+    "scotland, uk",
 }
 
 
@@ -166,9 +175,11 @@ def parse_date(value, stats):
 
 
 def uk_registration(identity, kind):
-    country = str(identity.get("country_registered") or "").strip().casefold()
+    # Only match whole labels. A similar spelling can belong to another register.
+    raw = str(identity.get("country_registered") or "").casefold()
+    country = " ".join(raw.replace("&", " and ").split())
     if country or kind != CORPORATE_BENEFICIAL:
-        return country in UK
+        return country in UK_COUNTRY_LABELS
     # Overseas filings often give only the register. Match whole names so
     # "Companies House Gibraltar" cannot be mistaken for the UK register.
     register = str(identity.get("place_registered") or "").casefold()

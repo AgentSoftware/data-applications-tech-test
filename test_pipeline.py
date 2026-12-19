@@ -130,6 +130,46 @@ class GraphTests(unittest.TestCase):
         )
         self.assertEqual(result["warnings"], [])
 
+    def test_known_uk_labels_link_to_the_matching_company(self):
+        for country in (
+            " U.K. ",
+            "U.K",
+            "GB-ENG",
+            "gb-nir",
+            "UK-NIR",
+            "Scotland, UK",
+            "Scotland United Kingdom",
+            "England/Wales",
+            "England Wales",
+            "England  and Wales",
+            "England & Wales",
+            "United Kingdom (England & Wales)",
+            "United Kingdom - England and Wales",
+        ):
+            with self.subTest(country=country):
+                result = self.resolve(
+                    [("A", owner("2", country)), ("00000002", person("Jo"))]
+                )
+                self.assertEqual(result["levels"]["1"][0]["name"], "Jo")
+                self.assertTrue(result["is_complete"])
+
+    def test_unknown_or_foreign_labels_cannot_link_by_number_alone(self):
+        for country in (
+            "Engalnd",
+            "United Kingdon",
+            "United States",
+            "England, USA",
+            "GB-UNKNOWN",
+            None,
+        ):
+            with self.subTest(country=country):
+                result = self.resolve(
+                    [("A", owner("2", country)), ("00000002", person("Wrong"))]
+                )
+                self.assertEqual(result["levels"], {})
+                self.assertFalse(result["is_complete"])
+                self.assertEqual(result["warnings"], ["foreign_or_uncertain_register"])
+
     def test_overseas_filing_register_fallback(self):
         for country, register, accepted in [
             (None, "Companies House, UK", True),
@@ -396,6 +436,8 @@ class InputTests(unittest.TestCase):
         )
         graph = p.build_graph(records, day, stats, affected)
         self.assertEqual(len(graph), 29127)
+        self.assertEqual(graph["14681724"].owners, {"12105252", "02222017"})
+        self.assertEqual(graph["NI027153"].owners, {"NI018106", "NI019238"})
         self.assertEqual(affected, {"13611411", "10247997", "16697290"})
         for company in affected:
             damaged = p.lookup(graph, company, day, stats)
