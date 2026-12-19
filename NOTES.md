@@ -6,7 +6,7 @@
 
 I have built a python pipeline that takes Companies House PSC snapshot and delivers who controls a company, directly or indirectly.
 
-It ensures data is clean, validates and deduplicates the data, then stores the precomputed results as JSONB in PostgreSQL so the API only needs one lookup. It is dockerised and scheduled weekly on k8s using Helm.
+It ensures data is clean, validates and deduplicates the data, then stores the precomputed results as JSONB in PostgreSQL so the API only needs one lookup and also the execution history. It is dockerised and scheduled weekly on k8s using Helm.
 
 ## Decisions
 
@@ -16,12 +16,13 @@ It ensures data is clean, validates and deduplicates the data, then stores the p
 - **Beneficial owners** – included individual PSCs and individual beneficial owners because both help identify the people behind a company
 - **Data quality** – in my opinion DEs at first should fix formatting issues that could be verified. I didn't want to guess missing information. The pipeline returns known people with warnings and completeness indicators.
 - **PostgreSQL** – No point recalculating ownership for every API request.We can precompute everything and replace the dataset in one transaction.
+- older snapshots are rejected while same date reruns are allowed for better backfilling or historical data dumps.
 
 ## How I checked it
 
 I reviewed the data profiling and checked the counts against the snapshot totals. Found 476 duplicates and 3 malformed records.
 
-Then, codex traced ownership chains against the source and ran 24 automated tests. I reviewed the results, including two deliberate changes to the logic that the original tests missed. The updated tests caught both.
+Then, codex traced ownership chains against the source and ran 29 automated tests. I reviewed the results, including two deliberate changes to the logic that the original tests missed. The updated tests caught both.
 
 Codex ran Helm, deployed locally on k8s and compared all 29,127 database responses with the Python output. It also tested reruns, stale record removal and transaction rollback.
 
