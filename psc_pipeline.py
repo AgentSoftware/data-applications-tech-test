@@ -217,25 +217,32 @@ def build_graph(records, as_of, stats):
 
 
 def lookup(graph, root, as_of, stats):
-    levels = defaultdict(list)
+    levels = defaultdict(dict)
     gaps = set()
-    seen = {root}
-    queue = deque([(root, 0)])
+    queue = deque([(root, {root})])
     while queue:
-        company, level = queue.popleft()
+        company, path = queue.popleft()
+        level = len(path) - 1
         node = graph[company]
         gaps.update(node.gaps)
-        for ref, (name, kind) in sorted(node.people.items()):
-            levels[str(level)].append({"name": name, "type": kind, "registration": ref})
-        for owner in sorted(node.owners):
-            if owner in seen:
-                stats["revisited_edges"] += 1
+        # Deduplicate results at each level, but keep exploring each route.
+        # Different routes to the same company can have different valid next steps.
+        if node.people:
+            levels[level].update(node.people)
+        for owner in node.owners:
+            if owner in path:
+                stats["cycle_edges_skipped"] += 1
                 continue
-            seen.add(owner)
-            queue.append((owner, level + 1))
+            queue.append((owner, path | {owner}))
     return {
         "as_of": as_of.isoformat(),
-        "levels": dict(levels),
+        "levels": {
+            str(level): [
+                {"name": name, "type": kind, "registration": ref}
+                for ref, (name, kind) in sorted(people.items())
+            ]
+            for level, people in levels.items()
+        },
         "warnings": sorted(gaps),
     }
 

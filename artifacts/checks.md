@@ -21,3 +21,9 @@ Two in-memory experiments exposed false passes in the original five tests. Shift
 ## Registration identity
 
 Candidate decision: “keep every distinct registration”. Added three tests covering identical input rows alongside a different link for the same name, the same name at three levels, and two paths to one registration. All ten tests passed. The existing pipeline already used registration links for identity.
+
+## Multiple control levels
+
+Candidate prompt: “Ok lets go with B with the three safeguards you mentioned. Make the changes, update the tests and then lets move on to the next decision.”
+
+Return a registration once per level and stop a route before it repeats a company. Three tests failed under the previous shortest-path rule. All 12 passed after the change. A separate reverse traversal from individual registrations down the same graph matched all 32,595 appearances by company, level, link, name and type, with no duplicates within a level. This adds 461 appearances across 192 companies. The full-register cost of exploring all paths remains untested.

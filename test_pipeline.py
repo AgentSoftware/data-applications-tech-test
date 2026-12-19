@@ -101,7 +101,41 @@ class GraphTests(unittest.TestCase):
                 level: [x["name"] for x in people]
                 for level, people in result["levels"].items()
             },
-            {"0": ["Ada"], "1": ["Bo"], "2": ["Cy"]},
+            {"0": ["Ada"], "1": ["Bo"], "2": ["Bo", "Cy"], "3": ["Cy"]},
+        )
+
+    def test_same_registration_at_two_levels(self):
+        result = self.resolve(
+            [
+                ("00000001", owner("2")),
+                ("00000001", owner("3")),
+                ("00000002", owner("3")),
+                ("00000003", person("Jo")),
+            ]
+        )
+        entry = {"name": "Jo", "registration": "3", "type": p.PERSON}
+        self.assertEqual(result["levels"], {"1": [entry], "2": [entry]})
+
+    def test_cycle_stops_only_the_route_that_revisits_a_company(self):
+        # Both routes reach 4 at level 2. Only 1 -> 3 -> 4 can continue to 2.
+        result = self.resolve(
+            [
+                ("00000001", owner("2")),
+                ("00000001", owner("3")),
+                ("00000002", owner("4")),
+                ("00000003", owner("4")),
+                ("00000004", owner("2")),
+                ("00000002", person("Jo")),
+                ("00000004", person("Sam")),
+                ("00000004", owner("4")),
+            ]
+        )
+        self.assertEqual(
+            {
+                level: [x["registration"] for x in entries]
+                for level, entries in result["levels"].items()
+            },
+            {"1": ["5"], "2": ["6"], "3": ["5"]},
         )
 
     def test_same_name_keeps_distinct_registrations_across_levels(self):
@@ -122,7 +156,7 @@ class GraphTests(unittest.TestCase):
             {"0": [("Sam", "0")], "1": [("Sam", "2")], "2": [("Sam", "4")]},
         )
 
-    def test_two_paths_to_same_registration_return_it_once(self):
+    def test_two_paths_to_same_registration_at_same_level_return_it_once(self):
         result = self.resolve(
             [
                 ("00000001", owner("2")),
