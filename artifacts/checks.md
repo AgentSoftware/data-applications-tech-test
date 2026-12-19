@@ -33,3 +33,7 @@ Return a registration once per level and stop a route before it repeats a compan
 Candidate request: “go with A with the additional is_complete field and distinguish between no controllers and unidentified controllers.”
 
 Checked the source spelling of the no-controller statement and its partnership variant. Four active declarations conflict with listed controllers. Preserve those relationships and flag the conflict. Verified 07694325 (declared none), 08159099 (unidentified) and 10319933 (conflict). All 15 tests passed. Compared all 29,125 responses with 4ae87bd. Every levels object matched. 1,342 companies had an uncontradicted declaration and 3,226 had warnings, including 375 with named people. Completeness covers known gaps in parsed data.
+
+## Damaged records
+
+Candidate selected B, keep valid results and flag damaged records. All three damaged lines had matching company numbers and self links. Compared with d0732a6, the same people remain at every level. Two previously absent companies now appear, bringing the count to 29,127. An initial check expecting three warnings found four because 13613701 inherits the warning via its ownership chain. Added that case to the sample test.

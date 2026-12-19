@@ -267,6 +267,28 @@ class GraphTests(unittest.TestCase):
 
 
 class InputTests(unittest.TestCase):
+    def test_damaged_record_needs_two_matching_identifiers(self):
+        prefix = b'{"company_number":"1234567","data":{"links":{'
+        link = b'"self":"/company/01234567/persons-with-significant-control/individual/abc"'
+        self.assertEqual(p.damaged_company(prefix + link), "01234567")
+        for raw in [
+            prefix,
+            link,
+            prefix + link.replace(b"01234567", b"99999999"),
+            prefix + link + b"," + link,
+            prefix + link[:-1],
+        ]:
+            self.assertIsNone(p.damaged_company(raw))
+
+    def test_damage_warning_propagates_without_losing_valid_people(self):
+        records = {"a": ("00000001", owner("2")), "b": ("00000002", person("Jo"))}
+        graph = p.build_graph(records, DAY, Counter(), {"00000002"})
+        for company, level in [("00000001", "1"), ("00000002", "0")]:
+            result = p.lookup(graph, company, DAY, Counter())
+            self.assertFalse(result["is_complete"])
+            self.assertEqual(result["warnings"], ["malformed_source_record"])
+            self.assertEqual(result["levels"][level][0]["name"], "Jo")
+
     def read(self, *rows):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "in.gz"
@@ -293,8 +315,8 @@ class InputTests(unittest.TestCase):
                 "generated_at": "2026-10-29T07:08:01Z",
             }
         }
-        day, records = self.read(first, first, second, footer)
-        graph = p.build_graph(records, day, Counter())
+        day, records, affected = self.read(first, first, second, footer)
+        graph = p.build_graph(records, day, Counter(), affected)
         result = p.lookup(graph, "00000001", day, Counter())
         self.assertCountEqual(
             [x["registration"] for x in result["levels"]["0"]],
@@ -325,14 +347,24 @@ class InputTests(unittest.TestCase):
 
     def test_sample(self):
         stats = Counter()
-        day, records = p.read_snapshot(p.SNAPSHOT, stats)
+        day, records, affected = p.read_snapshot(p.SNAPSHOT, stats)
         self.assertEqual(day, DAY)
         self.assertEqual(
             (stats["malformed"], stats["duplicates"], stats["fixed_company"]),
             (3, 476, 715),
         )
-        graph = p.build_graph(records, day, stats)
-        self.assertEqual(len(graph), 29125)
+        graph = p.build_graph(records, day, stats, affected)
+        self.assertEqual(len(graph), 29127)
+        self.assertEqual(affected, {"13611411", "10247997", "16697290"})
+        for company in affected:
+            damaged = p.lookup(graph, company, day, stats)
+            self.assertEqual(damaged["levels"], {})
+            self.assertFalse(damaged["is_complete"])
+            self.assertFalse(damaged["declared_no_controllers"])
+            self.assertEqual(damaged["warnings"], ["malformed_source_record"])
+        downstream = p.lookup(graph, "13613701", day, stats)
+        self.assertIn("malformed_source_record", downstream["warnings"])
+        self.assertFalse(downstream["is_complete"])
         none = p.lookup(graph, "07694325", day, stats)
         self.assertTrue(none["declared_no_controllers"])
         self.assertTrue(none["is_complete"])

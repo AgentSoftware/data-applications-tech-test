@@ -66,11 +66,24 @@ def number(raw):
     return None
 
 
+def damaged_company(raw):
+    """Recover only a warning target from matching, unambiguous identifiers."""
+    text = raw.decode("utf-8", errors="replace")
+    ids = re.findall(r'"company_number"\s*:\s*"([^"]*)"', text)
+    links = re.findall(r'"self"\s*:\s*"([^"]*)"', text)
+    if len(ids) != 1 or len(links) != 1:
+        return None
+    company = number(ids[0])
+    if company and links[0].startswith(f"/company/{company}/"):
+        return company
+    return None
+
+
 def read_snapshot(path, stats):
     records = {}
     totals = None
     counts = Counter()
-    bad_lines = []
+    affected = set()
     with gzip.open(path, "rb") as source:
         for line, raw in enumerate(source, 1):
             stats["lines"] += 1
@@ -78,8 +91,25 @@ def read_snapshot(path, stats):
                 raise ValueError("Data after totals")
             try:
                 row = json.loads(raw)
-            except (json.JSONDecodeError, UnicodeDecodeError):
-                bad_lines.append(line)
+            except (json.JSONDecodeError, UnicodeDecodeError) as error:
+                stats["malformed"] += 1
+                company = damaged_company(raw)
+                if company:
+                    affected.add(company)
+                else:
+                    stats["malformed_unassigned"] += 1
+                print(
+                    json.dumps(
+                        {
+                            "line": line,
+                            "error": type(error).__name__,
+                            "reason": error.msg
+                            if isinstance(error, json.JSONDecodeError)
+                            else error.reason,
+                            "company_number": company,
+                        }
+                    )
+                )
                 continue
             data = row["data"]
             kind = data["kind"]
@@ -100,9 +130,6 @@ def read_snapshot(path, stats):
             records[link] = (company, data)
             counts[kind] += 1
 
-    stats["malformed"] = len(bad_lines)
-    if bad_lines:
-        print(json.dumps({"malformed_lines": bad_lines[:20]}))
     if not totals or not records:
         raise ValueError("Missing totals or empty snapshot")
     expected = (
@@ -122,11 +149,11 @@ def read_snapshot(path, stats):
     )
     if (
         any(a > e for a, e in zip(actual, expected))
-        or sum(expected) - len(records) != len(bad_lines)
-        or len(bad_lines) > sum(expected) * 0.001
+        or sum(expected) - len(records) != stats["malformed"]
+        or stats["malformed"] > sum(expected) * 0.001
     ):
         raise ValueError("Unreconciled totals or more than 0.1% malformed")
-    return date.fromisoformat(totals["generated_at"][:10]), records
+    return date.fromisoformat(totals["generated_at"][:10]), records, affected
 
 
 def parse_date(value, stats):
@@ -214,8 +241,10 @@ def classify(node, data, link, as_of, stats):
     return "corporate"
 
 
-def build_graph(records, as_of, stats):
+def build_graph(records, as_of, stats, affected=()):
     graph = defaultdict(Company)
+    for company in affected:
+        graph[company].gaps.add("malformed_source_record")
     for link, (company, data) in records.items():
         node = graph[company]
         reason = classify(node, data, link, as_of, stats)
@@ -286,8 +315,8 @@ def lookup(graph, root, as_of, stats):
 
 def run(path):
     stats = Counter()
-    as_of, records = read_snapshot(path, stats)
-    graph = build_graph(records, as_of, stats)
+    as_of, records, affected = read_snapshot(path, stats)
+    graph = build_graph(records, as_of, stats, affected)
     del records
     docs = {key: lookup(graph, key, as_of, stats) for key in graph}
     stats["companies"] = len(docs)
