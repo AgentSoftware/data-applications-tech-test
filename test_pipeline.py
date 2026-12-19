@@ -116,6 +116,7 @@ class GraphTests(unittest.TestCase):
                     {
                         "name": "Alex",
                         "registration": "0",
+                        "registered_company_number": "OE000001",
                         "type": "individual-beneficial-owner",
                     }
                 ],
@@ -123,6 +124,7 @@ class GraphTests(unittest.TestCase):
                     {
                         "name": "Jo",
                         "registration": "3",
+                        "registered_company_number": "00000002",
                         "type": "individual-person-with-significant-control",
                     }
                 ],
@@ -258,7 +260,12 @@ class GraphTests(unittest.TestCase):
                 ("00000003", person("Jo")),
             ]
         )
-        entry = {"name": "Jo", "registration": "3", "type": p.PERSON}
+        entry = {
+            "name": "Jo",
+            "registration": "3",
+            "type": p.PERSON,
+            "registered_company_number": "00000003",
+        }
         self.assertEqual(result["levels"], {"1": [entry], "2": [entry]})
 
     def test_cycle_stops_only_the_route_that_revisits_a_company(self):
@@ -313,7 +320,16 @@ class GraphTests(unittest.TestCase):
         )
         self.assertEqual(
             result["levels"],
-            {"2": [{"name": "Sam", "registration": "4", "type": p.PERSON}]},
+            {
+                "2": [
+                    {
+                        "name": "Sam",
+                        "registration": "4",
+                        "type": p.PERSON,
+                        "registered_company_number": "00000004",
+                    }
+                ]
+            },
         )
 
     def test_registration_identity_and_as_of(self):
@@ -501,6 +517,14 @@ class InputTests(unittest.TestCase):
         self.assertIn("conflicting_no_controller_statement", conflict["warnings"])
         self.assertTrue(conflict["levels"]["0"])
         result = p.lookup(graph, "13985873", day, stats)
+        self.assertEqual(result["company_number"], "13985873")
+        self.assertEqual(
+            {
+                level: [x["registered_company_number"] for x in entries]
+                for level, entries in result["levels"].items()
+            },
+            {"0": ["13985873"], "1": ["08657440"], "2": ["17221316"]},
+        )
         self.assertEqual(
             {
                 level: [x["registration"].split("/")[2] for x in entries]

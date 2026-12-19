@@ -89,6 +89,8 @@ Expect one person at each of levels 0, 1 and 2. The CronJob repeats at 00:00 UTC
 
 ### Reading the result
 
+For the example above, `company_number` is `13985873` throughout the response. Each person's `registered_company_number` identifies the company on their filing. At levels 0, 1 and 2 these are `13985873`, `08657440` and `17221316` respectively. Both fields are strings to preserve prefixes and leading zeros.
+
 - The primary key is a text company number. The JSONB response contains the snapshot date, nonempty levels and warnings inherited from reachable companies. An empty levels object means no matching registrations were found. An unknown company returns no row.
 - `is_complete` means no known gaps in the parsed records for this company or its ownership chain. An unresolved statement such as `statement:psc-exists-but-not-identified` makes it false. Known people remain visible. Expired and future statements have no effect.
 - `declared_no_controllers` is true only for an uncontradicted, active declaration by the requested company. An empty result alone cannot establish that. A conflicting declaration triggers a warning. A corporate controller's own declaration applies only to that controller.

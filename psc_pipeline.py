@@ -312,8 +312,13 @@ def lookup(graph, root, as_of, stats):
         gaps.update(node.gaps)
         # Deduplicate results at each level, but keep exploring each route.
         # Different routes to the same company can have different valid next steps.
-        if node.people:
-            levels[level].update(node.people)
+        for ref, (name, kind) in node.people.items():
+            levels[level][ref] = {
+                "name": name,
+                "type": kind,
+                "registration": ref,
+                "registered_company_number": company,
+            }
         for owner in node.owners:
             if owner in path:
                 stats["cycle_edges_skipped"] += 1
@@ -323,14 +328,12 @@ def lookup(graph, root, as_of, stats):
         # A chain can close on itself without resolving to any named individual.
         gaps.add("unresolved_ownership_chain")
     return {
+        "company_number": root,
         "as_of": as_of.isoformat(),
         "is_complete": not gaps,
         "declared_no_controllers": graph[root].declared_none and not gaps,
         "levels": {
-            str(level): [
-                {"name": name, "type": kind, "registration": ref}
-                for ref, (name, kind) in sorted(people.items())
-            ]
+            str(level): [people[ref] for ref in sorted(people)]
             for level, people in levels.items()
         },
         "warnings": sorted(gaps),

@@ -56,3 +56,9 @@ Checked [Companies House URI guidance, pages 3 and 7](https://assets.publishing.
 - [SC034970](https://find-and-update.company-information.service.gov.uk/company/SC034970), [SC002042](https://find-and-update.company-information.service.gov.uk/company/SC002042), [NI043691](https://find-and-update.company-information.service.gov.uk/company/NI043691), [ZC000202](https://find-and-update.company-information.service.gov.uk/company/ZC000202)
 
 13 UK numbers were formatted. SC019230 was absent from the sample so its link remains unresolved. Against 085636d, 80 additional registration appearances across 37 companies, none lost. All 23 tests passed and data/ was unchanged from upstream.
+
+## Final response and deployment
+
+Candidate selected B, include the requested company number and the company on each registration. Checked all 32,699 appearances against the parsed source company and the number in the registration link. Removing just the new fields reproduced the output of eb32916 for all 29,127 companies. All 23 tests and Ruff passed.
+
+Built the final image, linted with Helm 3.19 and installed into a fresh kind cluster in namespace exercise. A first shell invocation omitted the chart variable, corrected before installation. The Job published 29,127 rows. Compared every Postgres JSONB response to the Python result. Inserted a stale row and reran, then forced a COPY failure with a constraint rejecting 13985873. The ordered database exports after reload and after rollback each matched the initial export byte for byte. Deleted the disposable cluster.
