@@ -1,0 +1,8 @@
+# Codex verification log
+
+- Initial render with Helm 3.19 showed check-postgres, no POSTGRES_PASSWORD and an emptyDir for data. The first lint of the rewrite caught the obsolete HTTP test referencing the deleted service value. Removed it and repeated lint.
+- Profiled 48,154 lines. Lines 1144, 27119 and 41356 failed to parse. The 476 repeated links had identical data. All 715 changed source numbers matched the company in links.self after normalization. Deduplication left 44,723 PSC rows, 2,935 statements and 16 exemptions. The PSC deficit is three. This does not establish which companies lost data.
+- Inspected the raw records for 13985873 → 08657440 → 17221316. The middle company has two ceased individuals and a ceased edge to 14034519. The SQL lookup returned only the three active registrations across the chain. Turned this into a regression test.
+- A different example, 15066975, has the same name at three levels under three registration links. Kept all three because names cannot establish identity.
+- Docker Desktop image loaded into kind v0.30.0 (Kubernetes v1.34.0). Helm release check in namespace exercise provisioned its claim and the job published 29,125 rows. 2,921 documents carried warnings and 5,962 had no named individuals.
+- Compared count and MD5 of ordered company numbers plus JSONB text. Inserted a stale row and ran a second Job. The extra row disappeared. Added a NOT VALID check constraint rejecting 13985873 and ran a third Job with retries disabled. COPY failed with CheckViolation. Removed the constraint. Initial, reloaded and post-failure results all had 29,125 rows and fingerprint 91eea6e0da56f475c6129794c684e874.

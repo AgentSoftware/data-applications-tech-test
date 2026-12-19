@@ -37,8 +37,59 @@ The sample holds about 48,000 records for about 29,000 companies, in the format 
 
 ## Running the solution
 
-_Replace this section with the exact commands to run your pipeline from a clean clone, to deploy it with your chart, and to look up one company in the output._
+Run from the repository root. Python 3.11+ is enough for the tests and a complete dry run.
 
----
+```sh
+python3 -m unittest -v
+python3 -m psc_pipeline --check
+```
 
-Your task: **[`TASK.md`](TASK.md)**.
+### Local PostgreSQL
+
+With Docker running, use a fresh disposable database on localhost. The pipeline replaces **all rows** in the target `psc` table. A failed transaction leaves the previous snapshot intact.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+export PGHOST=127.0.0.1 PGPORT=55432 PGUSER=postgres PGDATABASE=psc
+export PGPASSWORD="$(openssl rand -hex 24)"
+docker run -d --rm --name psc-local -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_DB=psc -e POSTGRES_PASSWORD="$PGPASSWORD" postgres:16.10
+until docker exec psc-local pg_isready -h 127.0.0.1 -U postgres -d psc; do sleep 1; done
+.venv/bin/python -m psc_pipeline
+docker exec psc-local psql -U postgres -d psc -c "SELECT response FROM psc WHERE company_number = '13985873'"
+docker stop psc-local
+unset PGHOST PGPORT PGUSER PGDATABASE PGPASSWORD
+```
+
+### Kubernetes
+
+Use Docker, kind, kubectl, Helm 3.19 and OpenSSL. This creates a fresh local cluster (Kubernetes 1.27+ with a default StorageClass). For another cluster, push the built image to an accessible registry and override `image.repository` and `image.tag`. Create the Secrets once per fresh database.
+
+```sh
+chart=kubernetes/helm/psc-pipeline
+helm repo add groundhog2k https://groundhog2k.github.io/helm-charts/
+helm dependency build "$chart" --skip-refresh
+helm lint "$chart"
+docker build -t psc-pipeline:0.2.0 .
+kind create cluster --name psc-verify --image kindest/node:v1.34.0
+kind load docker-image --name psc-verify psc-pipeline:0.2.0
+kubectl create namespace exercise
+kubectl -n exercise create secret generic psc-admin --from-literal=password="$(openssl rand -hex 24)"
+kubectl -n exercise create secret generic psc-writer --from-literal=username=writer --from-literal=database=psc --from-literal=password="$(openssl rand -hex 24)"
+helm install check "$chart" -n exercise --wait --timeout 2m &&
+kubectl -n exercise create job --from=cronjob/check-psc-pipeline first &&
+kubectl -n exercise wait --for=condition=complete job/first --timeout=90s &&
+kubectl -n exercise logs job/first
+kubectl -n exercise exec check-postgres-0 -c postgres -- psql -U writer -d psc \
+  -c "SELECT response FROM psc WHERE company_number = '13985873'"
+```
+
+Expect one person at each of levels 0, 1 and 2. The CronJob repeats at 00:00 UTC on Fridays. Delete the disposable cluster afterwards with `kind delete cluster --name psc-verify`.
+
+### Reading the result
+
+- The primary key is a text company number. The JSONB response contains the snapshot date, nonempty levels and warnings inherited from reachable companies. An empty levels object means no matching registrations were found. An unknown company returns no row.
+- Only named individual PSCs count. Beneficial owners belong to a different register. Protected and legal persons are excluded. Dates use the footer day, with cessation effective that day. The graph follows active corporate PSCs with a recognized UK jurisdiction and a matching company number. No name-based joins.
+- Each company is visited at its shortest distance. Multiple paths and cycles cannot repeat a registration. Distinct registration links remain separate even for identical names. Revisited edges in the log include converging paths as well as cycles.
+- Inspect stdout for malformed line numbers, footer reconciliation, normalization counts, exclusions and unresolved links. Missing totals, conflicting links, inconsistent IDs or unexplained count differences stop publication. The sample allows a matched shortfall of at most 0.1% for unreadable lines. This tolerance accommodates the supplied damage while bounding loss. Such lines cannot reliably be assigned to a company, so a document without warnings can still be incomplete.
