@@ -7,3 +7,13 @@
 - Docker Desktop image loaded into kind v0.30.0 (Kubernetes v1.34.0). Helm release check in namespace exercise provisioned its claim and the job published 29,125 rows. 2,921 documents carried warnings and 5,962 had no named individuals.
 - Compared count and MD5 of ordered company numbers plus JSONB text. Inserted a stale row and ran a second Job. The extra row disappeared. Added a NOT VALID check constraint rejecting 13985873 and ran a third Job with retries disabled. COPY failed with CheckViolation. Removed the constraint. Initial, reloaded and post-failure results all had 29,125 rows and fingerprint 91eea6e0da56f475c6129794c684e874.
 - Clean local clone caught an out-of-sync Chart.lock after removing the dependency condition. Regenerated the lock, rebuilt from the clean chart directory and diffed the rendered manifests against the deployed version. No changes. Local README run returned the same three-level document.
+
+## Review with candidate — beneficial owners
+
+Candidate prompt (excerpt)
+
+> Ok lets go with A, include both and preserve their original type.
+
+The initial PSC-only interpretation lost all 55 active individual beneficial owner registrations across 41 overseas entities. Added the source kind as type. Corporate beneficial owners often supply only a register name, so checked explicit UK names and tested foreign collisions. Compared with commit 43f893a by company, level, registration and name. All 32,068 previous placements remained. Added 55 direct and 11 indirect placements across 48 companies. The updated dry run has 5,914 empty results and 2,878 with warnings.
+
+Two in-memory experiments exposed false passes in the original five tests. Shifting the level keys for 13985873 and cutting off all results beyond level 2 both passed. Added exact level assertions and a level 19 check on 02401056. Both deliberate errors are now caught. Seven tests pass on the unmodified implementation. The earlier database fingerprint predates the new response format.

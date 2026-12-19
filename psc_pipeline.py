@@ -14,6 +14,10 @@ SNAPSHOT = Path(
 )
 PERSON = "individual-person-with-significant-control"
 CORPORATE = "corporate-entity-person-with-significant-control"
+BENEFICIAL = "individual-beneficial-owner"
+CORPORATE_BENEFICIAL = "corporate-entity-beneficial-owner"
+INDIVIDUAL_KINDS = {PERSON, BENEFICIAL}
+CORPORATE_KINDS = {CORPORATE, CORPORATE_BENEFICIAL}
 STATEMENT = "persons-with-significant-control-statement"
 TOTALS = "totals#persons-of-significant-control-snapshot"
 UK = {
@@ -34,7 +38,7 @@ UK = {
 
 @dataclass
 class Company:
-    people: dict[str, str] = field(default_factory=dict)
+    people: dict[str, tuple[str, str]] = field(default_factory=dict)
     owners: set[str] = field(default_factory=set)
     gaps: set[str] = field(default_factory=set)
 
@@ -120,6 +124,25 @@ def parse_date(value, stats):
     return date.fromisoformat(value)
 
 
+def uk_registration(identity, kind):
+    country = str(identity.get("country_registered") or "").strip().casefold()
+    if country or kind != CORPORATE_BENEFICIAL:
+        return country in UK
+    # Overseas filings often give only the register. Match whole names so
+    # "Companies House Gibraltar" cannot be mistaken for the UK register.
+    register = str(identity.get("place_registered") or "").casefold()
+    register = " ".join(re.sub(r"[,()-]", " ", register).replace("&", " and ").split())
+    return register in {
+        "companies house",
+        "companies house uk",
+        "uk companies house",
+        "companies house england",
+        "companies house england and wales",
+        "the registrar of companies england and wales companies house",
+        "registrar of companies united kingdom",
+    }
+
+
 def classify(node, data, link, as_of, stats):
     kind = data["kind"]
     if kind in {STATEMENT, "exemptions"}:
@@ -139,11 +162,11 @@ def classify(node, data, link, as_of, stats):
             return "future"
     except (AttributeError, ValueError, TypeError):
         return "invalid_date"
-    if kind not in (PERSON, CORPORATE):
+    if kind not in INDIVIDUAL_KINDS and kind not in CORPORATE_KINDS:
         return "excluded_" + kind
     if "notified_on" not in data:
         return "missing_notification"
-    if kind == PERSON:
+    if kind in INDIVIDUAL_KINDS:
         name = data.get("name")
         if (
             not isinstance(name, str)
@@ -151,14 +174,15 @@ def classify(node, data, link, as_of, stats):
             or "\x00" in name
         ):
             return "invalid_name"
-        node.people[link] = name.strip()
+        node.people[link] = (name.strip(), kind)
+        stats[kind] += 1
         return "person"
     identity = data.get("identification") or {}
     raw = identity.get("registration_number")
     owner = number(raw)
     if not owner:
         return "missing_or_invalid_registration"
-    if str(identity.get("country_registered", "")).strip().casefold() not in UK:
+    if not uk_registration(identity, kind):
         return "foreign_or_uncertain_register"
     if owner != raw:
         stats["fixed_registration"] += 1
@@ -201,8 +225,8 @@ def lookup(graph, root, as_of, stats):
         company, level = queue.popleft()
         node = graph[company]
         gaps.update(node.gaps)
-        for ref, name in sorted(node.people.items()):
-            levels[str(level)].append({"name": name, "registration": ref})
+        for ref, (name, kind) in sorted(node.people.items()):
+            levels[str(level)].append({"name": name, "type": kind, "registration": ref})
         for owner in sorted(node.owners):
             if owner in seen:
                 stats["revisited_edges"] += 1

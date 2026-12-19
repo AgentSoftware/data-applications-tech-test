@@ -11,13 +11,13 @@ import psc_pipeline as p
 DAY = date(2026, 10, 29)
 
 
-def person(name, **extra):
-    return dict(kind=p.PERSON, notified_on="2020-01-01", name=name, **extra)
+def person(name, kind=p.PERSON, **extra):
+    return dict(kind=kind, notified_on="2020-01-01", name=name, **extra)
 
 
-def owner(number, country="England", **extra):
+def owner(number, country="England", kind=p.CORPORATE, **extra):
     return dict(
-        kind=p.CORPORATE,
+        kind=kind,
         notified_on="2020-01-01",
         identification={"registration_number": number, "country_registered": country},
         **extra,
@@ -29,6 +29,55 @@ class GraphTests(unittest.TestCase):
         stats = Counter()
         graph = p.build_graph({str(i): row for i, row in enumerate(rows)}, DAY, stats)
         return p.lookup(graph, rows[0][0], DAY, stats)
+
+    def test_beneficial_owners_keep_source_type_and_dates(self):
+        result = self.resolve(
+            [
+                ("OE000001", person("Alex", p.BENEFICIAL)),
+                ("OE000001", person("Past", p.BENEFICIAL, ceased_on="2026-10-29")),
+                ("OE000001", owner("2", kind=p.CORPORATE_BENEFICIAL)),
+                ("00000002", person("Jo")),
+            ]
+        )
+        self.assertEqual(
+            result["levels"],
+            {
+                "0": [
+                    {
+                        "name": "Alex",
+                        "registration": "0",
+                        "type": "individual-beneficial-owner",
+                    }
+                ],
+                "1": [
+                    {
+                        "name": "Jo",
+                        "registration": "3",
+                        "type": "individual-person-with-significant-control",
+                    }
+                ],
+            },
+        )
+        self.assertEqual(result["warnings"], [])
+
+    def test_overseas_filing_register_fallback(self):
+        for country, register, accepted in [
+            (None, "Companies House, UK", True),
+            (None, "Companies House Gibraltar", False),
+            ("Jersey", "Companies House, UK", False),
+            (None, "", False),
+        ]:
+            with self.subTest(country=country, register=register):
+                corporate = owner("2", country, p.CORPORATE_BENEFICIAL)
+                corporate["identification"]["place_registered"] = register
+                result = self.resolve(
+                    [("OE000001", corporate), ("00000002", person("Jo"))]
+                )
+                self.assertEqual("1" in result["levels"], accepted)
+                self.assertEqual(
+                    result["warnings"],
+                    [] if accepted else ["foreign_or_uncertain_register"],
+                )
 
     def test_diamond_cycle_and_shortcut(self):
         a, b, c, d, e = ["0000000" + str(n) for n in range(1, 6)]
@@ -127,7 +176,28 @@ class InputTests(unittest.TestCase):
         self.assertEqual(len(graph), 29125)
         result = p.lookup(graph, "13985873", day, stats)
         self.assertEqual(
-            [v[0]["registration"].split("/")[2] for v in result["levels"].values()],
-            ["13985873", "08657440", "17221316"],
+            {
+                level: [x["registration"].split("/")[2] for x in entries]
+                for level, entries in result["levels"].items()
+            },
+            {"0": ["13985873"], "1": ["08657440"], "2": ["17221316"]},
         )
-        self.assertEqual([len(v) for v in result["levels"].values()], [1, 1, 1])
+        deep = p.lookup(graph, "02401056", day, stats)
+        self.assertIn(
+            "OC302604", [x["registration"].split("/")[2] for x in deep["levels"]["19"]]
+        )
+        expected = {
+            (c, ref)
+            for ref, (c, d) in records.items()
+            if d["kind"] == "individual-beneficial-owner" and "ceased_on" not in d
+        }
+        self.assertEqual(len(expected), 55)
+        self.assertEqual(len({c for c, _ in expected}), 41)
+        actual = {
+            (c, x["registration"])
+            for c in graph
+            if c.startswith("OE")
+            for x in p.lookup(graph, c, day, stats)["levels"].get("0", [])
+            if x["type"] == "individual-beneficial-owner"
+        }
+        self.assertEqual(actual, expected)
