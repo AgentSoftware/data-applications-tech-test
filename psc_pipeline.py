@@ -19,6 +19,17 @@ CORPORATE_BENEFICIAL = "corporate-entity-beneficial-owner"
 INDIVIDUAL_KINDS = {PERSON, BENEFICIAL}
 CORPORATE_KINDS = {CORPORATE, CORPORATE_BENEFICIAL}
 STATEMENT = "persons-with-significant-control-statement"
+# Companies House uses "signficant" in the sample, including for partnerships.
+NO_CONTROLLER_STATEMENTS = {
+    f"no-individual-or-entity-with-{word}-control{suffix}"
+    for word in ("signficant", "significant")
+    for suffix in ("", "-partnership")
+}
+INFORMATIONAL_STATEMENTS = {
+    "all-beneficial-owners-identified",
+    "nobody-has-become-or-ceased-to-be-a-beneficial-owner",
+    "somebody-has-become-or-ceased-to-be-a-beneficial-owner",
+}
 TOTALS = "totals#persons-of-significant-control-snapshot"
 UK = {
     "england",
@@ -41,6 +52,7 @@ class Company:
     people: dict[str, tuple[str, str]] = field(default_factory=dict)
     owners: set[str] = field(default_factory=set)
     gaps: set[str] = field(default_factory=set)
+    declared_none: bool = False
 
 
 def number(raw):
@@ -145,7 +157,7 @@ def uk_registration(identity, kind):
 
 def classify(node, data, link, as_of, stats):
     kind = data["kind"]
-    if kind in {STATEMENT, "exemptions"}:
+    if kind == "exemptions":
         return kind
     if data.get("ceased") is True:
         return "ceased"
@@ -162,6 +174,18 @@ def classify(node, data, link, as_of, stats):
             return "future"
     except (AttributeError, ValueError, TypeError):
         return "invalid_date"
+    if kind == STATEMENT:
+        if "notified_on" not in data:
+            return "missing_notification"
+        statement = data.get("statement")
+        if not isinstance(statement, str) or not statement.strip():
+            return "invalid_statement"
+        if statement in NO_CONTROLLER_STATEMENTS:
+            node.declared_none = True
+        elif statement not in INFORMATIONAL_STATEMENTS:
+            # Keep unresolved statement codes, including new ones, visible.
+            return "statement:" + statement
+        return STATEMENT
     if kind not in INDIVIDUAL_KINDS and kind not in CORPORATE_KINDS:
         return "excluded_" + kind
     if "notified_on" not in data:
@@ -206,6 +230,12 @@ def build_graph(records, as_of, stats):
         }:
             node.gaps.add(reason)
     for node in graph.values():
+        if node.declared_none and (node.people or node.owners or node.gaps):
+            node.gaps.add("conflicting_no_controller_statement")
+            stats["conflicting_no_controller_statement"] += 1
+        if not (node.people or node.owners or node.gaps or node.declared_none):
+            node.gaps.add("no_current_controller_information")
+            stats["no_current_controller_information"] += 1
         missing = {key for key in node.owners if key not in graph}
         if missing:
             stats["missing_target"] += len(missing)
@@ -219,11 +249,13 @@ def build_graph(records, as_of, stats):
 def lookup(graph, root, as_of, stats):
     levels = defaultdict(dict)
     gaps = set()
+    any_declared_none = False
     queue = deque([(root, {root})])
     while queue:
         company, path = queue.popleft()
         level = len(path) - 1
         node = graph[company]
+        any_declared_none |= node.declared_none
         gaps.update(node.gaps)
         # Deduplicate results at each level, but keep exploring each route.
         # Different routes to the same company can have different valid next steps.
@@ -234,8 +266,13 @@ def lookup(graph, root, as_of, stats):
                 stats["cycle_edges_skipped"] += 1
                 continue
             queue.append((owner, path | {owner}))
+    if not levels and not gaps and not any_declared_none:
+        # A chain can close on itself without resolving to any named individual.
+        gaps.add("unresolved_ownership_chain")
     return {
         "as_of": as_of.isoformat(),
+        "is_complete": not gaps,
+        "declared_no_controllers": graph[root].declared_none and not gaps,
         "levels": {
             str(level): [
                 {"name": name, "type": kind, "registration": ref}

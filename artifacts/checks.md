@@ -27,3 +27,9 @@ Candidate decision: “keep every distinct registration”. Added three tests co
 Candidate prompt: “Ok lets go with B with the three safeguards you mentioned. Make the changes, update the tests and then lets move on to the next decision.”
 
 Return a registration once per level and stop a route before it repeats a company. Three tests failed under the previous shortest-path rule. All 12 passed after the change. A separate reverse traversal from individual registrations down the same graph matched all 32,595 appearances by company, level, link, name and type, with no duplicates within a level. This adds 461 appearances across 192 companies. The full-register cost of exploring all paths remains untested.
+
+## Incomplete ownership
+
+Candidate request: “go with A with the additional is_complete field and distinguish between no controllers and unidentified controllers.”
+
+Checked the source spelling of the no-controller statement and its partnership variant. Four active declarations conflict with listed controllers. Preserve those relationships and flag the conflict. Verified 07694325 (declared none), 08159099 (unidentified) and 10319933 (conflict). All 15 tests passed. Compared all 29,125 responses with 4ae87bd. Every levels object matched. 1,342 companies had an uncontradicted declaration and 3,226 had warnings, including 375 with named people. Completeness covers known gaps in parsed data.

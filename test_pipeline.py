@@ -15,6 +15,10 @@ def person(name, kind=p.PERSON, **extra):
     return dict(kind=kind, notified_on="2020-01-01", name=name, **extra)
 
 
+def statement(code, **extra):
+    return dict(kind=p.STATEMENT, statement=code, notified_on="2020-01-01", **extra)
+
+
 def owner(number, country="England", kind=p.CORPORATE, **extra):
     return dict(
         kind=kind,
@@ -29,6 +33,68 @@ class GraphTests(unittest.TestCase):
         stats = Counter()
         graph = p.build_graph({str(i): row for i, row in enumerate(rows)}, DAY, stats)
         return p.lookup(graph, rows[0][0], DAY, stats)
+
+    def test_unidentified_controller_upstream_keeps_known_people(self):
+        result = self.resolve(
+            [
+                ("A", person("Jo")),
+                ("A", owner("2")),
+                ("00000002", statement("psc-exists-but-not-identified")),
+            ]
+        )
+        self.assertFalse(result["is_complete"])
+        self.assertFalse(result["declared_no_controllers"])
+        self.assertEqual(result["levels"]["0"][0]["name"], "Jo")
+        self.assertEqual(
+            result["warnings"], ["statement:psc-exists-but-not-identified"]
+        )
+
+    def test_inactive_statements_do_not_change_current_result(self):
+        result = self.resolve(
+            [
+                ("A", person("Jo")),
+                (
+                    "A",
+                    statement(
+                        "no-individual-or-entity-with-signficant-control",
+                        ceased_on="2026-10-29",
+                    ),
+                ),
+                (
+                    "A",
+                    dict(
+                        statement("psc-details-not-confirmed"), notified_on="2026-10-30"
+                    ),
+                ),
+            ]
+        )
+        self.assertTrue(result["is_complete"])
+        self.assertFalse(result["declared_no_controllers"])
+        self.assertEqual(result["warnings"], [])
+
+    def test_no_declaration_inferred_from_empty_or_parent_records(self):
+        for record, complete in [
+            (
+                statement(
+                    "no-individual-or-entity-with-signficant-control-partnership"
+                ),
+                True,
+            ),
+            (statement("no-beneficial-owner-identified"), False),
+            (person("Former", ceased_on="2023-01-01"), False),
+            (owner("2"), False),
+        ]:
+            with self.subTest(record=record):
+                result = self.resolve(
+                    [
+                        ("A", owner("2")),
+                        ("00000002", record),
+                        ("B", person("Unrelated")),
+                    ]
+                )
+                self.assertEqual(result["levels"], {})
+                self.assertFalse(result["declared_no_controllers"])
+                self.assertEqual(result["is_complete"], complete)
 
     def test_beneficial_owners_keep_source_type_and_dates(self):
         result = self.resolve(
@@ -267,6 +333,20 @@ class InputTests(unittest.TestCase):
         )
         graph = p.build_graph(records, day, stats)
         self.assertEqual(len(graph), 29125)
+        none = p.lookup(graph, "07694325", day, stats)
+        self.assertTrue(none["declared_no_controllers"])
+        self.assertTrue(none["is_complete"])
+        self.assertEqual(none["levels"], {})
+        unknown = p.lookup(graph, "08159099", day, stats)
+        self.assertFalse(unknown["declared_no_controllers"])
+        self.assertFalse(unknown["is_complete"])
+        self.assertEqual(unknown["levels"], {})
+        self.assertIn("statement:psc-exists-but-not-identified", unknown["warnings"])
+        conflict = p.lookup(graph, "10319933", day, stats)
+        self.assertFalse(conflict["declared_no_controllers"])
+        self.assertFalse(conflict["is_complete"])
+        self.assertIn("conflicting_no_controller_statement", conflict["warnings"])
+        self.assertTrue(conflict["levels"]["0"])
         result = p.lookup(graph, "13985873", day, stats)
         self.assertEqual(
             {
