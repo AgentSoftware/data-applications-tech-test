@@ -45,3 +45,14 @@ The candidate chose both limits and raised the need to notify engineers so they 
 ## UK registration labels
 
 Candidate request: “standardise the known UK variations and flag anything ambiguous for investigation.” Compared against 53fb261. The expanded allowlist added 18 corporate relationships and 24 registration appearances across 16 companies, including 11 previously empty results. No previous placements disappeared. 204 corporate records with usable numbers still had foreign or uncertain registers. All 21 tests passed, including UK variants, spelling errors, foreign number collisions and the real links for 14681724 and NI027153.
+
+## Short corporate registration numbers
+
+Candidate instruction: “verify the official numbering conventions first and only correct what we can confidently confirm.”
+
+Checked [Companies House URI guidance, pages 3 and 7](https://assets.publishing.service.gov.uk/media/5d08c0f340f0b6094a379078/uniformResourceIdentifiersCustomerGuide.pdf) and the [government identifier format](https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/862971/cjs-data-standards-catalogue-6.pdf#page=136). Cross-checked the 10 distinct target IDs for the 12 newly resolved links against Companies House. The sample includes both the former and current John Menzies names. Name checks were manual corroboration only. The pipeline reads only the snapshot.
+
+- [SL032751](https://find-and-update.company-information.service.gov.uk/company/SL032751), [SL024106](https://find-and-update.company-information.service.gov.uk/company/SL024106), [SL011437](https://find-and-update.company-information.service.gov.uk/company/SL011437), [SL027526](https://find-and-update.company-information.service.gov.uk/company/SL027526), [SL032673](https://find-and-update.company-information.service.gov.uk/company/SL032673), [SL032294](https://find-and-update.company-information.service.gov.uk/company/SL032294)
+- [SC034970](https://find-and-update.company-information.service.gov.uk/company/SC034970), [SC002042](https://find-and-update.company-information.service.gov.uk/company/SC002042), [NI043691](https://find-and-update.company-information.service.gov.uk/company/NI043691), [ZC000202](https://find-and-update.company-information.service.gov.uk/company/ZC000202)
+
+13 UK numbers were formatted. SC019230 was absent from the sample so its link remains unresolved. Against 085636d, 80 additional registration appearances across 37 companies, none lost. All 23 tests passed and data/ was unchanged from upstream.

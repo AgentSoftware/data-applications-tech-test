@@ -77,6 +77,15 @@ def number(raw):
     return None
 
 
+def controller_number(raw):
+    """Only expand short prefixes verified for the supplied corporate filings."""
+    if isinstance(raw, str):
+        match = re.fullmatch(r"(SC|SL|NI|ZC)([0-9]{1,5})", raw.strip().upper())
+        if match and int(match[2]) > 0:
+            return match[1] + match[2].zfill(6)
+    return number(raw)
+
+
 def damaged_company(raw):
     """Recover only a warning target from matching, unambiguous identifiers."""
     text = raw.decode("utf-8", errors="replace")
@@ -243,13 +252,15 @@ def classify(node, data, link, as_of, stats):
         return "person"
     identity = data.get("identification") or {}
     raw = identity.get("registration_number")
-    owner = number(raw)
+    owner = controller_number(raw)
     if not owner:
         return "missing_or_invalid_registration"
     if not uk_registration(identity, kind):
         return "foreign_or_uncertain_register"
     if owner != raw:
         stats["fixed_registration"] += 1
+        if owner[:2].isalpha() and len(raw.strip()) < 8:
+            stats["padded_prefixed_registration"] += 1
     node.owners.add(owner)
     return "corporate"
 

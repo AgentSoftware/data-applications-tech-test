@@ -130,6 +130,41 @@ class GraphTests(unittest.TestCase):
         )
         self.assertEqual(result["warnings"], [])
 
+    def test_short_uk_controller_numbers_keep_the_prefix_and_all_digits(self):
+        for raw, target in [
+            (" Sl32751 ", "SL032751"),
+            ("Sc2042", "SC002042"),
+            ("Ni43691", "NI043691"),
+            ("Zc202", "ZC000202"),
+        ]:
+            with self.subTest(raw=raw):
+                result = self.resolve([("A", owner(raw)), (target, person("Jo"))])
+                self.assertEqual(result["levels"]["1"][0]["name"], "Jo")
+                self.assertTrue(result["is_complete"])
+                self.assertIsNone(p.number(raw))
+
+    def test_no_guesses_for_invalid_or_foreign_controller_numbers(self):
+        for raw, country, reason in [
+            (None, "England", "missing_or_invalid_registration"),
+            ("XY202", "England", "missing_or_invalid_registration"),
+            ("SC-202", "Scotland", "missing_or_invalid_registration"),
+            ("SC20Z", "Scotland", "missing_or_invalid_registration"),
+            ("SC0000202", "Scotland", "missing_or_invalid_registration"),
+            ("SC202", "Jersey", "foreign_or_uncertain_register"),
+            ("SC203", "Scotland", "missing_target"),
+        ]:
+            with self.subTest(raw=raw, country=country):
+                result = self.resolve(
+                    [
+                        ("A", owner(raw, country)),
+                        ("SC000202", person("Wrong")),
+                        ("XY000202", person("Wrong")),
+                    ]
+                )
+                self.assertEqual(result["levels"], {})
+                self.assertEqual(result["warnings"], [reason])
+                self.assertFalse(result["is_complete"])
+
     def test_known_uk_labels_link_to_the_matching_company(self):
         for country in (
             " U.K. ",
@@ -437,6 +472,9 @@ class InputTests(unittest.TestCase):
         graph = p.build_graph(records, day, stats, affected)
         self.assertEqual(len(graph), 29127)
         self.assertEqual(graph["14681724"].owners, {"12105252", "02222017"})
+        self.assertIn("SL011437", graph["08240307"].owners)
+        self.assertIn("NI043691", graph["NI045488"].owners)
+        self.assertIn("missing_target", graph["07351242"].gaps)
         self.assertEqual(graph["NI027153"].owners, {"NI018106", "NI019238"})
         self.assertEqual(affected, {"13611411", "10247997", "16697290"})
         for company in affected:
