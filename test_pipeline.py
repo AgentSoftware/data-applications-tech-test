@@ -104,6 +104,39 @@ class GraphTests(unittest.TestCase):
             {"0": ["Ada"], "1": ["Bo"], "2": ["Cy"]},
         )
 
+    def test_same_name_keeps_distinct_registrations_across_levels(self):
+        result = self.resolve(
+            [
+                ("00000001", person("Sam")),
+                ("00000001", owner("2")),
+                ("00000002", person("Sam")),
+                ("00000002", owner("3")),
+                ("00000003", person("Sam")),
+            ]
+        )
+        self.assertEqual(
+            {
+                level: [(x["name"], x["registration"]) for x in entries]
+                for level, entries in result["levels"].items()
+            },
+            {"0": [("Sam", "0")], "1": [("Sam", "2")], "2": [("Sam", "4")]},
+        )
+
+    def test_two_paths_to_same_registration_return_it_once(self):
+        result = self.resolve(
+            [
+                ("00000001", owner("2")),
+                ("00000001", owner("3")),
+                ("00000002", owner("4")),
+                ("00000003", owner("4")),
+                ("00000004", person("Sam")),
+            ]
+        )
+        self.assertEqual(
+            result["levels"],
+            {"2": [{"name": "Sam", "registration": "4", "type": p.PERSON}]},
+        )
+
     def test_registration_identity_and_as_of(self):
         result = self.resolve(
             [
@@ -141,6 +174,32 @@ class InputTests(unittest.TestCase):
                 for row in rows:
                     print(json.dumps(row), file=out)
             return p.read_snapshot(path, Counter())
+
+    def test_only_identical_registration_is_deduplicated(self):
+        first = {
+            "company_number": "1",
+            "data": person("Sam", links={"self": "/company/00000001/a"}),
+        }
+        second = {
+            "company_number": "1",
+            "data": person("Sam", links={"self": "/company/00000001/b"}),
+        }
+        footer = {
+            "data": {
+                "kind": p.TOTALS,
+                "persons_of_significant_control_count": 2,
+                "statements_count": 0,
+                "exemptions_count": 0,
+                "generated_at": "2026-10-29T07:08:01Z",
+            }
+        }
+        day, records = self.read(first, first, second, footer)
+        graph = p.build_graph(records, day, Counter())
+        result = p.lookup(graph, "00000001", day, Counter())
+        self.assertCountEqual(
+            [x["registration"] for x in result["levels"]["0"]],
+            ["/company/00000001/a", "/company/00000001/b"],
+        )
 
     def test_missing_or_inconsistent_totals(self):
         row = {

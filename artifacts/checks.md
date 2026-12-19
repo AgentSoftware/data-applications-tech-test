@@ -17,3 +17,7 @@ Candidate prompt (excerpt)
 The initial PSC-only interpretation lost all 55 active individual beneficial owner registrations across 41 overseas entities. Added the source kind as type. Corporate beneficial owners often supply only a register name, so checked explicit UK names and tested foreign collisions. Compared with commit 43f893a by company, level, registration and name. All 32,068 previous placements remained. Added 55 direct and 11 indirect placements across 48 companies. The updated dry run has 5,914 empty results and 2,878 with warnings.
 
 Two in-memory experiments exposed false passes in the original five tests. Shifting the level keys for 13985873 and cutting off all results beyond level 2 both passed. Added exact level assertions and a level 19 check on 02401056. Both deliberate errors are now caught. Seven tests pass on the unmodified implementation. The earlier database fingerprint predates the new response format.
+
+## Registration identity
+
+Candidate decision: “keep every distinct registration”. Added three tests covering identical input rows alongside a different link for the same name, the same name at three levels, and two paths to one registration. All ten tests passed. The existing pipeline already used registration links for identity.
