@@ -37,3 +37,7 @@ Checked the source spelling of the no-controller statement and its partnership v
 ## Damaged records
 
 Candidate selected B, keep valid results and flag damaged records. All three damaged lines had matching company numbers and self links. Compared with d0732a6, the same people remain at every level. Two previously absent companies now appear, bringing the count to 29,127. An initial check expecting three warnings found four because 13613701 inherits the warning via its ownership chain. Added that case to the sample test.
+
+## Malformed record limits
+
+The candidate chose both limits and raised the need to notify engineers so they can investigate with the source provider. For reconciled data, finish the report and emit a structured event before deciding whether to publish. The supplied sample produced a warning (3 out of 47,677). Overriding the count limit to 2 produced an error after all 29,127 companies were processed. Tested equality and independent breaches of both limits. All 19 tests passed. External notification delivery is outside the sample deployment.

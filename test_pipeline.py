@@ -1,10 +1,14 @@
 import gzip
 import json
+import os
 import unittest
 from collections import Counter
+from contextlib import redirect_stdout
 from datetime import date
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import psc_pipeline as p
 
@@ -264,6 +268,43 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(
             result["warnings"], ["foreign_or_uncertain_register", "missing_target"]
         )
+
+
+class DamageTests(unittest.TestCase):
+    @patch.dict(os.environ, PSC_MAX_MALFORMED="100", PSC_MAX_MALFORMED_PERCENT="0.1")
+    def test_limits_allow_equality_and_block_either_excess(self):
+        for total, damaged, blocked in [
+            (1000, 1, False),
+            (1000, 2, True),
+            (16000000, 100, False),
+            (16000000, 101, True),
+        ]:
+            with (
+                self.subTest(total=total, damaged=damaged),
+                redirect_stdout(StringIO()) as log,
+            ):
+                stats = Counter(source_records=total, malformed=damaged)
+                if blocked:
+                    with self.assertRaisesRegex(ValueError, "Source damage"):
+                        p.check_damage(stats, p.SNAPSHOT, DAY)
+                else:
+                    p.check_damage(stats, p.SNAPSHOT, DAY)
+                event = json.loads(log.getvalue())
+                self.assertEqual(event["publication_blocked"], blocked)
+                self.assertEqual(event["severity"], "ERROR" if blocked else "WARNING")
+
+    @patch.dict(os.environ, PSC_MAX_MALFORMED="2", PSC_MAX_MALFORMED_PERCENT="0.1")
+    def test_full_report_before_blocking(self):
+        with (
+            redirect_stdout(StringIO()) as log,
+            self.assertRaisesRegex(ValueError, "Source damage"),
+        ):
+            p.run(p.SNAPSHOT)
+        report, event = [json.loads(line) for line in log.getvalue().splitlines()[-2:]]
+        self.assertEqual(report["companies"], 29127)
+        self.assertEqual(event["malformed"], 3)
+        self.assertEqual(event["total"], 47677)
+        self.assertTrue(event["publication_blocked"])
 
 
 class InputTests(unittest.TestCase):

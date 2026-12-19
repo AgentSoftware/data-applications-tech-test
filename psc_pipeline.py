@@ -3,10 +3,12 @@
 import argparse
 import gzip
 import json
+import os
 import re
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 SNAPSHOT = Path(
@@ -137,6 +139,7 @@ def read_snapshot(path, stats):
         totals["statements_count"],
         totals["exemptions_count"],
     )
+    stats["source_records"] = sum(expected)
     actual = (
         len(records) - counts[STATEMENT] - counts["exemptions"],
         counts[STATEMENT],
@@ -150,9 +153,8 @@ def read_snapshot(path, stats):
     if (
         any(a > e for a, e in zip(actual, expected))
         or sum(expected) - len(records) != stats["malformed"]
-        or stats["malformed"] > sum(expected) * 0.001
     ):
-        raise ValueError("Unreconciled totals or more than 0.1% malformed")
+        raise ValueError("Unreconciled totals")
     return date.fromisoformat(totals["generated_at"][:10]), records, affected
 
 
@@ -313,6 +315,36 @@ def lookup(graph, root, as_of, stats):
     }
 
 
+def check_damage(stats, source, as_of):
+    max_count = int(os.getenv("PSC_MAX_MALFORMED", "100"))
+    max_percent = Decimal(os.getenv("PSC_MAX_MALFORMED_PERCENT", "0.1"))
+    if max_count < 0 or not max_percent.is_finite() or not 0 <= max_percent <= 100:
+        raise ValueError("Invalid malformed record limits")
+    # Reconciled business records, excluding the footer and duplicate lines.
+    total = stats["source_records"]
+    damaged = stats["malformed"]
+    if not damaged:
+        return
+    blocked = damaged > max_count or damaged * 100 > total * max_percent
+    print(
+        json.dumps(
+            {
+                "event": "psc_source_damage",
+                "severity": "ERROR" if blocked else "WARNING",
+                "source": source.name,
+                "as_of": as_of.isoformat(),
+                "malformed": damaged,
+                "total": total,
+                "max_count": max_count,
+                "max_percent": str(max_percent),
+                "publication_blocked": blocked,
+            }
+        )
+    )
+    if blocked:
+        raise ValueError("Source damage exceeds configured limits")
+
+
 def run(path):
     stats = Counter()
     as_of, records, affected = read_snapshot(path, stats)
@@ -323,6 +355,7 @@ def run(path):
     stats["with_warnings"] = sum(bool(d["warnings"]) for d in docs.values())
     stats["without_people"] = sum(not d["levels"] for d in docs.values())
     print(json.dumps(stats, sort_keys=True))
+    check_damage(stats, Path(path), as_of)
     return docs
 
 
