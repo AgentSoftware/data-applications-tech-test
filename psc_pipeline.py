@@ -296,19 +296,40 @@ def build_graph(records, as_of, stats, affected=()):
             node.owners -= missing
     if not stats["person"]:
         raise ValueError("No current people found")
+    flag_unresolved_chains(graph)
     return graph
+
+
+def flag_unresolved_chains(graph):
+    """Find closed ownership loops before combining results from other branches."""
+    children = defaultdict(list)
+    explained = set()
+    for company, node in graph.items():
+        for owner in node.owners:
+            children[owner].append(company)
+        if node.people or node.declared_none or node.gaps:
+            explained.add(company)
+
+    # Walk backwards from known outcomes, including explicit warnings. The
+    # remaining companies can only reach loops without an outcome of their own.
+    pending = list(explained)
+    while pending:
+        for child in children[pending.pop()]:
+            if child not in explained:
+                explained.add(child)
+                pending.append(child)
+    for company in graph.keys() - explained:
+        graph[company].gaps.add("unresolved_ownership_chain")
 
 
 def lookup(graph, root, as_of, stats):
     levels = defaultdict(dict)
     gaps = set()
-    any_declared_none = False
     queue = deque([(root, {root})])
     while queue:
         company, path = queue.popleft()
         level = len(path) - 1
         node = graph[company]
-        any_declared_none |= node.declared_none
         gaps.update(node.gaps)
         # Deduplicate results at each level, but keep exploring each route.
         # Different routes to the same company can have different valid next steps.
@@ -324,9 +345,6 @@ def lookup(graph, root, as_of, stats):
                 stats["cycle_edges_skipped"] += 1
                 continue
             queue.append((owner, path | {owner}))
-    if not levels and not gaps and not any_declared_none:
-        # A chain can close on itself without resolving to any named individual.
-        gaps.add("unresolved_ownership_chain")
     return {
         "company_number": root,
         "as_of": as_of.isoformat(),

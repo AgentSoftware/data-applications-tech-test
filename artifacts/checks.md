@@ -62,3 +62,17 @@ Checked [Companies House URI guidance, pages 3 and 7](https://assets.publishing.
 Candidate selected B, include the requested company number and the company on each registration. Checked all 32,699 appearances against the parsed source company and the number in the registration link. Removing just the new fields reproduced the output of eb32916 for all 29,127 companies. All 23 tests and Ruff passed.
 
 Built the final image, linted with Helm 3.19 and installed into a fresh kind cluster in namespace exercise. A first shell invocation omitted the chart variable, corrected before installation. The Job published 29,127 rows. Compared every Postgres JSONB response to the Python result. Inserted a stale row and reran, then forced a COPY failure with a constraint rejecting 13985873. The ordered database exports after reload and after rollback each matched the initial export byte for byte. Deleted the disposable cluster.
+
+## Final review and optional next-week exercise
+
+The mixed-branch regression failed before the fix. A direct person hid an unresolved loop on another branch. We now trace backwards from known outcomes before collecting people, so the loop warning reaches the caller. The same test checks that a loop with a valid exit to a person stays complete.
+
+24 tests passed in a fresh copy. Ruff, the local README database run, Helm dependency build and strict lint passed. Deployed image 0.2.1 to a new kind cluster and ran a Job from the CronJob template. All 29,127 database responses matched the local output and the previous sample export. A reverse walk over the graph matched all 32,699 registration appearances. 111 companies had unresolved chains. Repeated the stale-row and forced COPY failure checks and compared the exports byte for byte. Both passed.
+
+For the optional next-week check, ran the CLI with synthetic full snapshots in a separate disposable PostgreSQL database.
+
+- 29 October: A was controlled by B, with Ada registered on B. C and D each had a person.
+- 5 November: Ada ceased and Bo replaced her. Both B's direct and A's indirect result changed to Bo. C disappeared from the source and lost its row. D had only a ceased registration and kept an empty row.
+- Replaying 5 November gave identical results. A 12 November file with incorrect footer totals failed validation and left 5 November intact.
+
+The test exercised full replacement via `--input`. The sample chart still uses the bundled file. It does not fetch weekly snapshots.

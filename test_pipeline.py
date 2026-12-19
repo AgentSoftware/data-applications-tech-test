@@ -268,6 +268,27 @@ class GraphTests(unittest.TestCase):
         }
         self.assertEqual(result["levels"], {"1": [entry], "2": [entry]})
 
+    def test_unresolved_cycle_does_not_hide_behind_a_known_person(self):
+        rows = [
+            ("00000001", person("Jo")),
+            ("00000001", owner("2")),
+            ("00000002", owner("3")),
+            ("00000003", owner("2")),
+        ]
+        result = self.resolve(rows)
+        self.assertEqual(result["levels"]["0"][0]["name"], "Jo")
+        self.assertFalse(result["is_complete"])
+        self.assertEqual(result["warnings"], ["unresolved_ownership_chain"])
+
+        # The loop can also have a valid exit. The company on that route
+        # resolves the whole loop, even when reached through another branch.
+        result = self.resolve(
+            rows + [("00000003", owner("4")), ("00000004", person("Bo"))]
+        )
+        self.assertTrue(result["is_complete"])
+        self.assertEqual(result["warnings"], [])
+        self.assertEqual(result["levels"]["3"][0]["name"], "Bo")
+
     def test_cycle_stops_only_the_route_that_revisits_a_company(self):
         # Both routes reach 4 at level 2. Only 1 -> 3 -> 4 can continue to 2.
         result = self.resolve(
