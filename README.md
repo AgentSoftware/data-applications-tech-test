@@ -45,6 +45,7 @@ With Docker and OpenSSL available, run this block in a POSIX shell. It starts a 
     fi
     sleep 1
   done
+  PSC_TEST_POSTGRES=1 .venv/bin/python -m unittest -v test_postgres
   .venv/bin/python -m psc_pipeline
   docker exec "$db" psql -U postgres -d psc -c "SELECT response FROM psc WHERE company_number = '13985873'"
 )
@@ -61,9 +62,9 @@ Use Docker, kind, kubectl, Helm 3.19 and OpenSSL. Run these commands together in
   helm repo add groundhog2k https://groundhog2k.github.io/helm-charts/
   helm dependency build "$chart" --skip-refresh
   helm lint "$chart"
-  docker build -t psc-pipeline:0.2.1 .
+  docker build -t psc-pipeline:0.2.2 .
   kind create cluster --name psc-verify --image kindest/node:v1.34.0
-  kind load docker-image --name psc-verify psc-pipeline:0.2.1
+  kind load docker-image --name psc-verify psc-pipeline:0.2.2
   kubectl create namespace exercise
   kubectl -n exercise create secret generic psc-admin --from-literal=password="$(openssl rand -hex 24)"
   kubectl -n exercise create secret generic psc-writer --from-literal=username=writer --from-literal=database=psc --from-literal=password="$(openssl rand -hex 24)"
@@ -89,7 +90,19 @@ Use a **full** gzip JSON Lines snapshot with the same footer format. Keep each o
 
 Rebuilding the graph picks up indirect changes too. If a parent company's controller changes, every affected company's response is recalculated. A company missing entirely from the new file loses its row. A company with only ceased registrations keeps its row with empty levels. The database lock serialises writers, and the delete and bulk load commit together. Failed validation or a failed write leaves the previous snapshot in place.
 
-The sample CronJob reuses the bundled file. To run another snapshot on Kubernetes, mount it and pass `--input` with its path, or build a new image with a new tag. There is no automatic download or check that the supplied file is newer.
+The sample CronJob reuses the bundled file. To run another snapshot on Kubernetes, mount it and pass `--input` with its path, or build a new image with a new tag. There is no automatic download. Under the writer lock, publication rejects a footer date older than the last successful snapshot. The first upgrade checks existing responses if there is no run history. Same-date replacements are allowed for retries and corrections. `--check` runs offline and skips this database comparison.
+
+## Run history
+
+Each database load records a row in `pipeline_runs`. The success update commits with the data. A failed load records the stage and exception type after rollback. Counts may be partial and the date stays null if reading failed. A disconnected or killed job can leave a run marked `running`. If PostgreSQL is unavailable at startup, check the job logs.
+
+```sql
+SELECT run_id, snapshot_date, status, started_at, finished_at - started_at AS duration,
+       counts, published_rows, failure
+FROM pipeline_runs ORDER BY run_id DESC LIMIT 10;
+```
+
+The optional [PostgreSQL tests](test_postgres.py) run in separate temporary schemas in the disposable database above. They are skipped by default.
 
 ## Reading the result
 

@@ -76,3 +76,9 @@ For the optional next-week check, ran the CLI with synthetic full snapshots in a
 - Replaying 5 November gave identical results. A 12 November file with incorrect footer totals failed validation and left 5 November intact.
 
 The test exercised full replacement via `--input`. The sample chart still uses the bundled file. It does not fetch weekly snapshots.
+
+## Follow-up after submission
+
+After comparing test coverage with the other public PRs, I asked Codex to add protection against older snapshots and lightweight run auditing. Same-date retries stay valid. The date check runs under the writer lock, including on upgrade from a database with no audit history. The run history stores counts and failure categories without copying rejected personal details.
+
+Codex ran all 24 existing tests and five new PostgreSQL tests on PostgreSQL 16.10. All passed, including a failed COPY followed by a valid earlier date than the failed attempt. The CLI and a replay from image 0.2.2 each published 29,127 rows. The first audit row showed 476 duplicates and three malformed records. Ruff and strict Helm lint passed. The new image ran directly against PostgreSQL, with the earlier kind deployment check recorded above.

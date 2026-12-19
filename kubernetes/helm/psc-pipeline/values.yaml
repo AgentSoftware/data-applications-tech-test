@@ -1,6 +1,6 @@
 image:
   repository: psc-pipeline
-  tag: "0.2.1"
+  tag: "0.2.2"
   pullPolicy: IfNotPresent
 
 schedule: "0 0 * * 5"

@@ -388,9 +388,20 @@ def check_damage(stats, source, as_of):
         raise ValueError("Source damage exceeds configured limits")
 
 
-def run(path):
-    stats = Counter()
+@dataclass
+class RunReport:
+    counts: Counter = field(default_factory=Counter)
+    snapshot_date: date | None = None
+    stage: str = "read"
+
+
+def run(path, report=None):
+    if report is None:
+        report = RunReport()
+    stats = report.counts
     as_of, records, affected = read_snapshot(path, stats)
+    report.snapshot_date = as_of
+    report.stage = "compute"
     graph = build_graph(records, as_of, stats, affected)
     del records
     docs = {key: lookup(graph, key, as_of, stats) for key in graph}
@@ -402,20 +413,76 @@ def run(path):
     return docs
 
 
-def publish(docs):
-    import psycopg
+def publish(db, path):
+    """Use an autocommit connection so failed attempts survive rollback."""
     from psycopg.types.json import Jsonb
 
-    with psycopg.connect(connect_timeout=10) as db:
-        db.execute(
-            "CREATE TABLE IF NOT EXISTS psc (company_number text PRIMARY KEY, response jsonb NOT NULL)"
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS pipeline_runs (
+            run_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+            finished_at timestamptz,
+            snapshot_date date,
+            status text NOT NULL CHECK (status IN ('running', 'published', 'failed')),
+            counts jsonb NOT NULL DEFAULT '{}',
+            published_rows integer NOT NULL DEFAULT 0,
+            failure text
         )
-        db.execute("LOCK TABLE psc IN SHARE ROW EXCLUSIVE MODE")
-        db.execute("DELETE FROM psc")
-        with db.cursor().copy("COPY psc (company_number, response) FROM STDIN") as copy:
-            for company, response in docs.items():
-                copy.write_row((company, Jsonb(response)))
-    print(json.dumps({"published": len(docs)}))
+    """)
+    run_id = db.execute(
+        "INSERT INTO pipeline_runs (status) VALUES ('running') RETURNING run_id"
+    ).fetchone()[0]
+    print(json.dumps({"run_id": run_id, "status": "running"}))
+    report = RunReport()
+    try:
+        docs = run(path, report)
+        as_of = report.snapshot_date
+        report.stage = "publish"
+        with db.transaction():
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS psc (company_number text PRIMARY KEY, response jsonb NOT NULL)"
+            )
+            db.execute("LOCK TABLE psc IN SHARE ROW EXCLUSIVE MODE")
+            # Recheck after waiting for other writers. Older installs have no run history.
+            latest = db.execute("""
+                SELECT COALESCE(
+                    (SELECT max(snapshot_date) FROM pipeline_runs WHERE status = 'published'),
+                    (SELECT max((response->>'as_of')::date) FROM psc)
+                )
+            """).fetchone()[0]
+            if latest and as_of < latest:
+                report.stage = "older_snapshot"
+                raise ValueError(f"Snapshot {as_of} is older than published {latest}")
+            db.execute("DELETE FROM psc")
+            with db.cursor().copy(
+                "COPY psc (company_number, response) FROM STDIN"
+            ) as copy:
+                for company, response in docs.items():
+                    copy.write_row((company, Jsonb(response)))
+            db.execute(
+                """
+                UPDATE pipeline_runs SET status = 'published', finished_at = clock_timestamp(),
+                    snapshot_date = %s, counts = %s, published_rows = %s WHERE run_id = %s
+            """,
+                (as_of, Jsonb(report.counts), len(docs), run_id),
+            )
+    except Exception as error:
+        # Exception messages can include the rejected row or personal data.
+        db.execute(
+            """
+            UPDATE pipeline_runs SET status = 'failed', finished_at = clock_timestamp(),
+                snapshot_date = %s, counts = %s, failure = %s
+            WHERE run_id = %s AND status = 'running'
+        """,
+            (
+                report.snapshot_date,
+                Jsonb(report.counts),
+                f"{report.stage}: {type(error).__name__}",
+                run_id,
+            ),
+        )
+        raise
+    print(json.dumps({"run_id": run_id, "published": len(docs)}))
 
 
 if __name__ == "__main__":
@@ -427,6 +494,10 @@ if __name__ == "__main__":
         help="Validate and compute without writing to Postgres",
     )
     args = parser.parse_args()
-    documents = run(args.input)
-    if not args.check:
-        publish(documents)
+    if args.check:
+        run(args.input)
+    else:
+        import psycopg
+
+        with psycopg.connect(connect_timeout=10, autocommit=True) as db:
+            publish(db, args.input)
