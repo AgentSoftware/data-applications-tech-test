@@ -6,7 +6,7 @@
 
 I have built a python pipeline that takes Companies House PSC snapshot and delivers who controls a company, directly or indirectly.
 
-It ensures data is clean, validates and deduplicates the data, then stores the precomputed results as JSONB in PostgreSQL so the API only needs one lookup and also the execution history. It is dockerised and scheduled weekly on k8s using Helm.
+It validates and deduplicates the data, then stores the precomputed results as JSONB in PostgreSQL so the API only needs one lookup. I also keep the execution history in PostgreSQL so I can check what happened on each run. It is dockerised and scheduled weekly on k8s using Helm.
 
 ## Decisions
 
@@ -16,7 +16,7 @@ It ensures data is clean, validates and deduplicates the data, then stores the p
 - **Beneficial owners** – included individual PSCs and individual beneficial owners because both help identify the people behind a company
 - **Data quality** – in my opinion DEs at first should fix formatting issues that could be verified. I didn't want to guess missing information. The pipeline returns known people with warnings and completeness indicators.
 - **PostgreSQL** – No point recalculating ownership for every API request.We can precompute everything and replace the dataset in one transaction.
-- older snapshots are rejected while same date reruns are allowed for better backfilling or historical data dumps.
+- **Snapshot dates** – I reject older snapshots so they don't overwrite newer data. I allow same-date reruns in case I need to retry a failed run or reload a corrected file.
 
 ## How I checked it
 
